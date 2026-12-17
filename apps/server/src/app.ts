@@ -33,6 +33,8 @@ import { createFilesRouter } from './modules/files/files.routes.js';
 import { FilesService } from './modules/files/files.service.js';
 import { createDocumentTasksRouter, createTasksRouter } from './modules/tasks/tasks.routes.js';
 import { TasksService } from './modules/tasks/tasks.service.js';
+import { createAdminRouter } from './modules/admin/admin.routes.js';
+import { AdminService } from './modules/admin/admin.service.js';
 import { createMessagesRouter } from './modules/messages/messages.routes.js';
 import { MessagesService } from './modules/messages/messages.service.js';
 import { EventBus } from './realtime/events.js';
@@ -89,6 +91,12 @@ export function createApp({
   const documentTypesService = new DocumentTypesService(db, audit);
   const events = new EventBus();
   const messagesService = new MessagesService(db, events);
+  const adminService = new AdminService({
+    db,
+    audit,
+    storageDir: storage.root,
+    version: config.version,
+  });
 
   app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
   app.use(helmet());
@@ -120,6 +128,7 @@ export function createApp({
   );
   api.use('/users', createUsersRouter(usersService, auth));
   api.use('/admin/users', createAdminUsersRouter(usersService));
+  api.use('/admin', createAdminRouter(adminService));
   api.use('/documents/:id/files', createFilesRouter(filesService, config.maxUploadBytes));
   api.use('/documents/:id/versions', createVersionsRouter(versionsService));
   api.use('/documents/:id/tasks', createDocumentTasksRouter(tasksService));

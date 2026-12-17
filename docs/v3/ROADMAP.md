@@ -11,8 +11,8 @@
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
 | **Faza** | 2: domenski moduli |
-| **Zadnje napravljeno** | 2.6 izravne poruke (razgovori, nepročitane, brisanje poruke i razgovora, sabirnica događaja za realtime); 135 testova |
-| **Sljedeći korak** | 2.7 admin (statistike, disk, sesije) |
+| **Zadnje napravljeno** | 2.7 admin pregled (statistike, stanje sustava i diska, globalni audit log, sve sesije s opozivom); 140 testova |
+| **Sljedeći korak** | Faza 5 (render servis), jer playground (2.8) i PDF verzije ovise o njemu; zatim 2.8 i 2.9 |
 | **Blokirano na** | Ništa |
 
 ---
@@ -112,7 +112,7 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 - [x] 2.4 Files: upload slika i dokumenata (provjera tipa i veličine, nasumični nazivi na disku), posluživanje **samo** kroz provjeru dozvola
 - [x] 2.5 Tasks: CRUD, po dokumentu i po korisniku, kalendar (filtar `from`/`to`), dodjela samo članovima dokumenta
 - [x] 2.6 Chat i poruke: razgovori, partneri, nepročitane, brisanje poruke (pošiljatelj, za oboje) i razgovora (samo za sebe); događaji idu na `EventBus` koji će Socket.IO proslijediti (faza 3)
-- [ ] 2.7 Admin: sesije (pregled i opoziv), statistike, stanje diska, status render servisa
+- [x] 2.7 Admin: sesije (pregled i opoziv), statistike, stanje diska i baze, globalni audit log s filtrima; status render servisa se spaja u fazi 5
 - [ ] 2.8 Playground: kompajliranje za goste s limitom (rate limit po IP-u i sesiji)
 - [ ] 2.9 Javni `/latex-content/:token` endpoint: ukloniti ili ograničiti (kratki rok, jednokratni token); vanjski renderer isključen po defaultu
 
@@ -233,3 +233,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-17 | Faza 2.3 i 2.4: verzije dokumenata, datoteke i pohrana; brisanje dokumenta čisti datoteke s diska; 115 testova |
 | 2026-12-17 | Faza 2.5: zadaci (dokument i osobni), pravila `create_task` i `manage_tasks`, filtri za kalendar; 127 testova |
 | 2026-12-17 | Faza 2.6: izravne poruke, `conversation_clears`, `EventBus`; 135 testova |
+| 2026-12-17 | Faza 2.7: admin pregled; vlasnik rekao da se faze nastavljaju bez pitanja dok god ne treba ništa na VPS-u |

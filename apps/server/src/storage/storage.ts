@@ -15,7 +15,7 @@ export class InvalidStorageKeyError extends Error {
  * generated here and validated on every access, so user input can never reach the filesystem.
  */
 export class FileStorage {
-  constructor(private readonly root: string) {}
+  constructor(readonly root: string) {}
 
   async init(): Promise<void> {
     await fs.mkdir(this.root, { recursive: true, mode: 0o750 });

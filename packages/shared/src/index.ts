@@ -1,3 +1,4 @@
+export * from './admin.js';
 export * from './auth.js';
 export * from './common.js';
 export * from './documents.js';

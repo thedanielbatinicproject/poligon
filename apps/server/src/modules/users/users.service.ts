@@ -41,7 +41,7 @@ const emailTaken = () =>
   new HttpError(409, 'Korisnik s tom email adresom već postoji', 'email_taken');
 
 /** A stable, non-secret identifier for a session (the sid itself would let an admin hijack it). */
-const sessionHandle = sql<string>`substr(encode(sha256(convert_to(${sessions.sid}, 'UTF8')), 'hex'), 1, 24)`;
+export const sessionHandle = sql<string>`substr(encode(sha256(convert_to(${sessions.sid}, 'UTF8')), 'hex'), 1, 24)`;
 
 /** Escape LIKE wildcards in user input. */
 function likePattern(q: string): string {
