@@ -12,9 +12,12 @@ coverage/
 !.env.example
 
 # Runtime data (never commit user files)
-storage/
-uploads/
-tmp/
+/storage/
+/apps/server/storage/
+/uploads/
+/apps/server/uploads/
+/tmp/
+/apps/server/tmp/
 *.log
 
 # Editors / OS
