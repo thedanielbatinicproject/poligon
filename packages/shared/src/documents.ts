@@ -26,6 +26,8 @@ export const documentActionSchema = z.enum([
   'change_status',
   'grade',
   'create_version',
+  'create_task',
+  'manage_tasks',
   'view_audit',
   'delete',
 ]);

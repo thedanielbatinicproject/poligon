@@ -298,12 +298,15 @@ export const tasks = pgTable(
     status: taskStatus('status').notNull().default('open'),
     startsAt: timestamptz('starts_at').notNull(),
     dueAt: timestamptz('due_at'),
+    closedAt: timestamptz('closed_at'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     index('tasks_assigned_to_idx').on(t.assignedTo),
+    index('tasks_created_by_idx').on(t.createdBy),
     index('tasks_document_idx').on(t.documentId),
+    check('tasks_due_after_start', sql`${t.dueAt} is null or ${t.dueAt} >= ${t.startsAt}`),
   ],
 );
 

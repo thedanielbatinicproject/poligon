@@ -11,8 +11,8 @@
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
 | **Faza** | 2: domenski moduli |
-| **Zadnje napravljeno** | 2.3 verzije dokumenata i 2.4 datoteke (upload s provjerom sadržaja, pohrana izvan web roota, posluživanje kroz dozvole); 115 testova |
-| **Sljedeći korak** | 2.5 Tasks (zadaci na dokumentu) |
+| **Zadnje napravljeno** | 2.5 zadaci (na dokumentu i osobni, dodjela, zatvaranje, filtri za kalendar); 127 testova |
+| **Sljedeći korak** | 2.6 chat i poruke |
 | **Blokirano na** | Ništa |
 
 ---
@@ -47,6 +47,7 @@ opći raspored) **ostaje**. Kod iznutra se gradi ispočetka, po fazama.
 | D18 | Službene verzije sprema owner, mentor ili admin (radnja `create_version`); vraćanje verzije je izmjena teksta pa ga smije i editor dok rad nije zaključan | Verzija je točka koju mentor potvrđuje; student ne može "prepisati" povijest |
 | D19 | Datoteke: dopuštene samo slike (png, jpg, gif), PDF i LaTeX/tekstualni izvori (UTF-8); sadržaj se provjerava, a ne samo ekstenzija; naziv se svodi na ASCII bez razmaka (da radi u `\includegraphics`) i jedinstven je po dokumentu | Nema HTML-a ni SVG-a (XSS), naziv je siguran za LaTeX i za disk |
 | D20 | Datoteke se spremaju izvan web roota pod nasumičnim imenom (`STORAGE_DIR`), poslužuju se samo kroz provjeru dozvola, s `CSP: sandbox` i `nosniff`; inline se prikazuju samo slike i PDF | Popravlja javno dostupne PDF-ove iz v2 |
+| D21 | Zadaci na dokumentu vidljivi su svim članovima; dodaju ih owner, mentor i editor, owner i mentor uređuju i brišu sve, ostali samo svoje; osoba kojoj je zadatak dodijeljen smije ga samo zatvoriti ili otvoriti. Osobni zadaci (bez dokumenta) vide samo autor i osoba kojoj je dodijeljen; drugima ih dodjeljuju samo mentori i admini. Tko napusti dokument, gubi tamošnje dodjele | U v2 je svaki mentor mogao uređivati svačiji zadatak, a student nije vidio zadatke dokumenta koje nije sam napravio |
 
 ## Ciljana arhitektura
 
@@ -108,7 +109,7 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 - [x] 2.2 Documents: CRUD, uređivači i uloge, status i workflow povijest, ocjenjivanje, vrste dokumenata, audit log
 - [x] 2.3 Verzije dokumenata: ručni snapshot s oznakom (owner, mentor, admin), popis, pregled, vraćanje, PDF verzije (snapshot pri renderiranju dolazi u fazi 5; diff kasnije)
 - [x] 2.4 Files: upload slika i dokumenata (provjera tipa i veličine, nasumični nazivi na disku), posluživanje **samo** kroz provjeru dozvola
-- [ ] 2.5 Tasks: CRUD, po dokumentu i po korisniku, kalendar
+- [x] 2.5 Tasks: CRUD, po dokumentu i po korisniku, kalendar (filtar `from`/`to`), dodjela samo članovima dokumenta
 - [ ] 2.6 Chat i poruke: razgovori, partneri, brisanje
 - [ ] 2.7 Admin: sesije (pregled i opoziv), statistike, stanje diska, status render servisa
 - [ ] 2.8 Playground: kompajliranje za goste s limitom (rate limit po IP-u i sesiji)
@@ -229,3 +230,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-17 | Faza 2.1 i 2.2: Users i Documents moduli, pravila dozvola u shared paketu, 97 testova |
 | 2026-12-17 | Popravak za Postgres 18 (RESTRICT vraća kod 23001) |
 | 2026-12-17 | Faza 2.3 i 2.4: verzije dokumenata, datoteke i pohrana; brisanje dokumenta čisti datoteke s diska; 115 testova |
+| 2026-12-17 | Faza 2.5: zadaci (dokument i osobni), pravila `create_task` i `manage_tasks`, filtri za kalendar; 127 testova |

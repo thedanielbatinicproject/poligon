@@ -37,6 +37,7 @@ describe('documentPermissions', () => {
       'delete',
       'edit_details',
       'create_version',
+      'manage_tasks',
     ] as const) {
       expect(p.has(a)).toBe(false);
     }
@@ -59,6 +60,13 @@ describe('documentPermissions', () => {
     expect(has(can('mentor', 'owner'), 'manage_members', 'delete')).toBe(true);
     expect(can('mentor', 'mentor').has('manage_members')).toBe(false);
     expect(can('mentor', 'mentor').has('delete')).toBe(false);
+  });
+
+  it('owners, mentors and editors add tasks; only owners and mentors manage all of them', () => {
+    expect(has(can('student', 'editor'), 'create_task')).toBe(true);
+    expect(has(can('mentor', 'mentor'), 'create_task', 'manage_tasks')).toBe(true);
+    expect(has(can('mentor', 'owner'), 'create_task', 'manage_tasks')).toBe(true);
+    expect(can('student', 'viewer').has('create_task')).toBe(false);
   });
 
   it('submit is only possible from draft or submitted', () => {

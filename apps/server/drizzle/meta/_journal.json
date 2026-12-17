@@ -15,6 +15,13 @@
       "when": 1797512289588,
       "tag": "0001_versions_files",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797513016342,
+      "tag": "0002_tasks",
+      "breakpoints": true
     }
   ]
 }

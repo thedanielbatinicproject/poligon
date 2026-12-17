@@ -29,6 +29,7 @@ import {
   documentTypes,
   documentVersions,
   files,
+  tasks,
   users,
 } from '../../db/schema.js';
 import { HttpError, badRequest, forbidden, notFound } from '../../http/errors.js';
@@ -501,11 +502,18 @@ export class DocumentsService {
     }
     if (current === 'owner') await this.assertOwnersRemain(documentId, targetUserId);
 
-    await this.db
-      .delete(documentMembers)
-      .where(
-        and(eq(documentMembers.documentId, documentId), eq(documentMembers.userId, targetUserId)),
-      );
+    await this.db.transaction(async (tx) => {
+      await tx
+        .delete(documentMembers)
+        .where(
+          and(eq(documentMembers.documentId, documentId), eq(documentMembers.userId, targetUserId)),
+        );
+      // Their tasks on this document go back to unassigned rather than pointing at an outsider.
+      await tx
+        .update(tasks)
+        .set({ assignedTo: null })
+        .where(and(eq(tasks.documentId, documentId), eq(tasks.assignedTo, targetUserId)));
+    });
     await this.audit.record({
       userId: user.id,
       action: 'document.member_remove',

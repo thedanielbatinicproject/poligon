@@ -31,6 +31,8 @@ import { createUsersRouter } from './modules/users/users.routes.js';
 import { UsersService } from './modules/users/users.service.js';
 import { createFilesRouter } from './modules/files/files.routes.js';
 import { FilesService } from './modules/files/files.service.js';
+import { createDocumentTasksRouter, createTasksRouter } from './modules/tasks/tasks.routes.js';
+import { TasksService } from './modules/tasks/tasks.service.js';
 import { createVersionsRouter } from './modules/versions/versions.routes.js';
 import { VersionsService } from './modules/versions/versions.service.js';
 import type { FileStorage } from './storage/storage.js';
@@ -75,6 +77,7 @@ export function createApp({
   const documentsService = new DocumentsService(db, audit, storage);
   const filesService = new FilesService(db, storage, documentsService, audit);
   const versionsService = new VersionsService(db, storage, documentsService, audit);
+  const tasksService = new TasksService(db, documentsService, audit);
   const documentTypesService = new DocumentTypesService(db, audit);
 
   app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
@@ -109,6 +112,8 @@ export function createApp({
   api.use('/admin/users', createAdminUsersRouter(usersService));
   api.use('/documents/:id/files', createFilesRouter(filesService, config.maxUploadBytes));
   api.use('/documents/:id/versions', createVersionsRouter(versionsService));
+  api.use('/documents/:id/tasks', createDocumentTasksRouter(tasksService));
+  api.use('/tasks', createTasksRouter(tasksService));
   api.use('/documents', createDocumentsRouter(documentsService));
   api.use('/document-types', createDocumentTypesRouter(documentTypesService));
   api.use(apiNotFound);
