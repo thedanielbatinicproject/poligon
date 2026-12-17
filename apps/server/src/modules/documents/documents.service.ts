@@ -27,9 +27,12 @@ import {
   documentStatusHistory,
   documents,
   documentTypes,
+  documentVersions,
+  files,
   users,
 } from '../../db/schema.js';
 import { HttpError, badRequest, forbidden, notFound } from '../../http/errors.js';
+import type { FileStorage } from '../../storage/storage.js';
 import type { AuditService } from '../audit/audit.service.js';
 import { publicUserColumns, toPublicUser } from '../users/public-user.js';
 
@@ -61,6 +64,7 @@ export class DocumentsService {
   constructor(
     private readonly db: Database,
     private readonly audit: AuditService,
+    private readonly storage: FileStorage,
   ) {}
 
   /* ------------------------------------------------------------- access */
@@ -347,7 +351,16 @@ export class DocumentsService {
 
   async delete(user: CurrentUser, documentId: number): Promise<void> {
     const { doc } = await this.access(user, documentId, 'delete');
+    const [fileRows, versionRows] = await Promise.all([
+      this.db.select({ key: files.storageKey }).from(files).where(eq(files.documentId, documentId)),
+      this.db
+        .select({ key: documentVersions.pdfStorageKey })
+        .from(documentVersions)
+        .where(eq(documentVersions.documentId, documentId)),
+    ]);
     await this.db.delete(documents).where(eq(documents.id, documentId));
+    // Rows are gone (cascade); now remove the bytes they pointed to.
+    await this.storage.remove(...fileRows.map((r) => r.key), ...versionRows.map((r) => r.key));
     await this.audit.record({
       userId: user.id,
       action: 'document.delete',

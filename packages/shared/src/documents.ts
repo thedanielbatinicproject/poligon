@@ -25,6 +25,7 @@ export const documentActionSchema = z.enum([
   'submit',
   'change_status',
   'grade',
+  'create_version',
   'view_audit',
   'delete',
 ]);
@@ -140,3 +141,60 @@ export const auditEntrySchema = z.object({
   createdAt: z.string(),
 });
 export type AuditEntry = z.infer<typeof auditEntrySchema>;
+
+/* ---------------------------------------------------------------- versions */
+
+export const documentVersionSchema = z.object({
+  id: z.number().int(),
+  versionNumber: z.number().int(),
+  label: z.string().nullable(),
+  createdBy: publicUserSchema,
+  createdAt: z.string(),
+  hasPdf: z.boolean(),
+});
+export type DocumentVersion = z.infer<typeof documentVersionSchema>;
+
+export const documentVersionDetailSchema = documentVersionSchema.extend({
+  latexSnapshot: z.string(),
+});
+export type DocumentVersionDetail = z.infer<typeof documentVersionDetailSchema>;
+
+export const createVersionRequestSchema = z.object({
+  label: z.string().trim().max(200).nullable().default(null),
+});
+export type CreateVersionRequest = z.input<typeof createVersionRequestSchema>;
+
+/* ------------------------------------------------------------------- files */
+
+export const fileKindSchema = z.enum(['image', 'pdf', 'bib', 'tex', 'other']);
+export type FileKind = z.infer<typeof fileKindSchema>;
+
+export const documentFileSchema = z.object({
+  id: z.number().int(),
+  /** The name LaTeX uses to refer to the file, e.g. \includegraphics{slika.png}. */
+  name: z.string(),
+  kind: fileKindSchema,
+  mimeType: z.string(),
+  sizeBytes: z.number().int(),
+  uploadedBy: publicUserSchema,
+  createdAt: z.string(),
+  /** Where the browser can load the file (same origin, needs the session cookie). */
+  url: z.string(),
+});
+export type DocumentFile = z.infer<typeof documentFileSchema>;
+
+/** File types that can be uploaded to a document, by extension. */
+export const UPLOADABLE_EXTENSIONS = [
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'pdf',
+  'bib',
+  'tex',
+  'sty',
+  'cls',
+  'bst',
+  'txt',
+  'csv',
+] as const;

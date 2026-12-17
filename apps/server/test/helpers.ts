@@ -11,6 +11,7 @@ import { createApp } from '../src/app.js';
 import { loadConfig, type AppConfig } from '../src/config/env.js';
 import { createDatabase } from '../src/db/client.js';
 import { MemoryMailer } from '../src/mail/mailer.js';
+import { FileStorage } from '../src/storage/storage.js';
 import type { GoogleOidcClient } from '../src/modules/auth/google.js';
 import { TEST_DATABASE_URL } from './test-db.js';
 
@@ -36,17 +37,23 @@ export function setupTestApp(
   });
   const database = createDatabase(TEST_DATABASE_URL);
   const mailer = new MemoryMailer();
+  const storageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'poligon-storage-'));
+  const storage = new FileStorage(storageDir);
   const ctx = createApp({
     config,
     logger: pino({ level: 'silent' }),
     db: database.db,
     mailer,
+    storage,
     rateLimits: false,
     ...extra,
   });
 
   beforeEach(async () => {
     mailer.sent.length = 0;
+    for (const entry of fs.readdirSync(storageDir)) {
+      fs.rmSync(path.join(storageDir, entry), { recursive: true, force: true });
+    }
     await database.pool.query(`
       do $$ declare t text; begin
         select string_agg(format('%I', tablename), ', ') into t from pg_tables where schemaname = 'public';
@@ -57,6 +64,7 @@ export function setupTestApp(
   afterAll(async () => {
     await database.close();
     fs.rmSync(distDir, { recursive: true, force: true });
+    fs.rmSync(storageDir, { recursive: true, force: true });
   });
 
   return {
@@ -65,6 +73,8 @@ export function setupTestApp(
     db: database.db,
     pool: database.pool,
     mailer,
+    storage,
+    storageDir,
     /** A cookie-keeping client that sends the app's Origin, like a browser would. */
     agent: () => {
       const agent = request.agent(ctx.app);

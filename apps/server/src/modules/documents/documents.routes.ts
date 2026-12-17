@@ -21,7 +21,7 @@ export function createDocumentsRouter(docs: DocumentsService): Router {
   const router = Router();
   router.use(requireUser);
   const user = (res: { locals: { user?: Express.Locals['user'] } }) => res.locals.user!;
-  const docId = (params: Record<string, string | undefined>) => idParam(params.id, 'id dokumenta');
+  const docId = (params: Record<string, unknown>) => idParam(params.id, 'id dokumenta');
 
   router.get('/', async (req, res) => {
     res.json(await docs.list(user(res), documentListQuerySchema.parse(req.query)));

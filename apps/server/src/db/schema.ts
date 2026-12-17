@@ -222,6 +222,8 @@ export const documentVersions = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
     latexSnapshot: text('latex_snapshot').notNull(),
+    /** Optional note, e.g. "Predano na pregled". */
+    label: text('label'),
     pdfStorageKey: text('pdf_storage_key'),
     createdAt: createdAt(),
   },
@@ -262,7 +264,8 @@ export const files = pgTable(
     sizeBytes: integer('size_bytes').notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index('files_document_idx').on(t.documentId)],
+  // LaTeX refers to files by name (\includegraphics{slika.png}), so names are unique per document.
+  (t) => [uniqueIndex('files_document_name_idx').on(t.documentId, t.originalName)],
 );
 
 /** Incremental Yjs updates; periodically compacted into a single update per document. */

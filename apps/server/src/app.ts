@@ -29,6 +29,11 @@ import { DocumentsService } from './modules/documents/documents.service.js';
 import { createAdminUsersRouter } from './modules/users/admin-users.routes.js';
 import { createUsersRouter } from './modules/users/users.routes.js';
 import { UsersService } from './modules/users/users.service.js';
+import { createFilesRouter } from './modules/files/files.routes.js';
+import { FilesService } from './modules/files/files.service.js';
+import { createVersionsRouter } from './modules/versions/versions.routes.js';
+import { VersionsService } from './modules/versions/versions.service.js';
+import type { FileStorage } from './storage/storage.js';
 import { PgSessionStore } from './modules/auth/session-store.js';
 
 export type AppDeps = {
@@ -36,6 +41,8 @@ export type AppDeps = {
   logger: Logger;
   db: Database;
   mailer: Mailer;
+  /** Where uploaded files and PDFs are kept. */
+  storage: FileStorage;
   /** Overrides the real Google client (tests). */
   googleClient?: GoogleOidcClient;
   /** Defaults to true; tests turn rate limiting off. */
@@ -49,6 +56,7 @@ export function createApp({
   logger,
   db,
   mailer,
+  storage,
   googleClient,
   rateLimits = true,
 }: AppDeps): AppContext {
@@ -64,7 +72,9 @@ export function createApp({
   const limits = createRateLimits(rateLimits);
   const audit = new AuditService(db);
   const usersService = new UsersService({ db, auth, audit, sessionStore });
-  const documentsService = new DocumentsService(db, audit);
+  const documentsService = new DocumentsService(db, audit, storage);
+  const filesService = new FilesService(db, storage, documentsService, audit);
+  const versionsService = new VersionsService(db, storage, documentsService, audit);
   const documentTypesService = new DocumentTypesService(db, audit);
 
   app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
@@ -97,6 +107,8 @@ export function createApp({
   );
   api.use('/users', createUsersRouter(usersService, auth));
   api.use('/admin/users', createAdminUsersRouter(usersService));
+  api.use('/documents/:id/files', createFilesRouter(filesService, config.maxUploadBytes));
+  api.use('/documents/:id/versions', createVersionsRouter(versionsService));
   api.use('/documents', createDocumentsRouter(documentsService));
   api.use('/document-types', createDocumentTypesRouter(documentTypesService));
   api.use(apiNotFound);

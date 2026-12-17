@@ -4,6 +4,7 @@ import { ConfigError, loadConfig, type AppConfig } from './config/env.js';
 import { createDatabase } from './db/client.js';
 import { createLogger } from './logger.js';
 import { createMailer } from './mail/mailer.js';
+import { FileStorage } from './storage/storage.js';
 
 function readConfig(): AppConfig {
   try {
@@ -22,12 +23,15 @@ async function main(): Promise<void> {
   const logger = createLogger(config);
   const database = createDatabase(config.databaseUrl);
   await database.pool.query('select 1'); // fail fast if the database is unreachable
+  const storage = new FileStorage(config.storageDir);
+  await storage.init();
 
   const { app, sessionStore } = createApp({
     config,
     logger,
     db: database.db,
     mailer: createMailer(config.mail, logger),
+    storage,
   });
   const server = http.createServer(app);
 

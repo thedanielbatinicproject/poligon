@@ -25,6 +25,7 @@ const envSchema = z
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(1),
     WEB_DIST_DIR: z.string().default('../web/dist'),
     STORAGE_DIR: z.string().default('./storage'),
+    MAX_UPLOAD_MB: z.coerce.number().min(1).max(200).default(10),
 
     PUBLIC_URL: z.url().default('http://localhost:5173'),
     DATABASE_URL: z
@@ -93,6 +94,7 @@ export type AppConfig = {
   trustProxyHops: number;
   webDistDir: string;
   storageDir: string;
+  maxUploadBytes: number;
   publicUrl: string;
   /** Origin (scheme + host + port) the browser app is served from. */
   publicOrigin: string;
@@ -135,6 +137,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     trustProxyHops: env.TRUST_PROXY_HOPS,
     webDistDir: path.resolve(process.cwd(), env.WEB_DIST_DIR),
     storageDir: path.resolve(process.cwd(), env.STORAGE_DIR),
+    maxUploadBytes: Math.round(env.MAX_UPLOAD_MB * 1024 * 1024),
     publicUrl,
     publicOrigin: new URL(publicUrl).origin,
     databaseUrl: env.DATABASE_URL,

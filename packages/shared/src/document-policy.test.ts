@@ -36,6 +36,7 @@ describe('documentPermissions', () => {
       'change_status',
       'delete',
       'edit_details',
+      'create_version',
     ] as const) {
       expect(p.has(a)).toBe(false);
     }

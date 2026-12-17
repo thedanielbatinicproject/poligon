@@ -11,8 +11,8 @@
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
 | **Faza** | 2: domenski moduli |
-| **Zadnje napravljeno** | 2.1 Users (imenik, profil, admin upravljanje, sesije) i 2.2 Documents (CRUD, članovi, statusi, ocjene, vrste, audit) s jedinstvenim pravilima dozvola; 97 testova |
-| **Sljedeći korak** | 2.3 verzije dokumenata i 2.4 datoteke (upload, posluživanje kroz provjeru dozvola) |
+| **Zadnje napravljeno** | 2.3 verzije dokumenata i 2.4 datoteke (upload s provjerom sadržaja, pohrana izvan web roota, posluživanje kroz dozvole); 115 testova |
+| **Sljedeći korak** | 2.5 Tasks (zadaci na dokumentu) |
 | **Blokirano na** | Ništa |
 
 ---
@@ -44,6 +44,9 @@ opći raspored) **ostaje**. Kod iznutra se gradi ispočetka, po fazama.
 | D15 | Novo u odnosu na v2: student može sam **predati** rad (draft → submitted) i povući predaju; kad je rad `finished` ili `graded`, studentu je tekst samo za čitanje | v2 nije imao predaju od strane studenta ni zaključavanje; lako se mijenja u `document-policy.ts` |
 | D16 | Tko nema pravo vidjeti dokument dobiva 404, a ne 403 | Ne može se pogađati koji dokumenti postoje |
 | D17 | Korisnik s dokumentima ili zadacima ne može se obrisati, samo onemogućiti; admin ne može sebi oduzeti prava, a sustav uvijek ima barem jednog aktivnog admina | Čuva povijest i sprječava zaključavanje |
+| D18 | Službene verzije sprema owner, mentor ili admin (radnja `create_version`); vraćanje verzije je izmjena teksta pa ga smije i editor dok rad nije zaključan | Verzija je točka koju mentor potvrđuje; student ne može "prepisati" povijest |
+| D19 | Datoteke: dopuštene samo slike (png, jpg, gif), PDF i LaTeX/tekstualni izvori (UTF-8); sadržaj se provjerava, a ne samo ekstenzija; naziv se svodi na ASCII bez razmaka (da radi u `\includegraphics`) i jedinstven je po dokumentu | Nema HTML-a ni SVG-a (XSS), naziv je siguran za LaTeX i za disk |
+| D20 | Datoteke se spremaju izvan web roota pod nasumičnim imenom (`STORAGE_DIR`), poslužuju se samo kroz provjeru dozvola, s `CSP: sandbox` i `nosniff`; inline se prikazuju samo slike i PDF | Popravlja javno dostupne PDF-ove iz v2 |
 
 ## Ciljana arhitektura
 
@@ -103,8 +106,8 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 ### Faza 2: domenski moduli (prijenos iz starog backenda)
 - [x] 2.1 Users: profil, smanjeni javni podaci o mentorima i adminima (**#5**), admin CRUD, masovna promjena uloga
 - [x] 2.2 Documents: CRUD, uređivači i uloge, status i workflow povijest, ocjenjivanje, vrste dokumenata, audit log
-- [ ] 2.3 Verzije dokumenata: snapshot pri renderiranju, preuzimanje, (kasnije) diff
-- [ ] 2.4 Files: upload slika i dokumenata (provjera tipa i veličine, nasumični nazivi na disku), posluživanje **samo** kroz provjeru dozvola
+- [x] 2.3 Verzije dokumenata: ručni snapshot s oznakom (owner, mentor, admin), popis, pregled, vraćanje, PDF verzije (snapshot pri renderiranju dolazi u fazi 5; diff kasnije)
+- [x] 2.4 Files: upload slika i dokumenata (provjera tipa i veličine, nasumični nazivi na disku), posluživanje **samo** kroz provjeru dozvola
 - [ ] 2.5 Tasks: CRUD, po dokumentu i po korisniku, kalendar
 - [ ] 2.6 Chat i poruke: razgovori, partneri, brisanje
 - [ ] 2.7 Admin: sesije (pregled i opoziv), statistike, stanje diska, status render servisa
@@ -224,3 +227,5 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-17 | Faza 1: Drizzle shema i migracije, sesije u Postgresu, auth modul (lokalno + SAML), rate limit, CSRF provjera, 41 test na pravoj bazi; CI dobio Postgres 18 |
 | 2026-12-17 | AAI@EduHr zamijenjen Google prijavom (OIDC + PKCE); tablica `oauth_accounts`; init migracija regenerirana (još nije bila u produkciji); 44 testa |
 | 2026-12-17 | Faza 2.1 i 2.2: Users i Documents moduli, pravila dozvola u shared paketu, 97 testova |
+| 2026-12-17 | Popravak za Postgres 18 (RESTRICT vraća kod 23001) |
+| 2026-12-17 | Faza 2.3 i 2.4: verzije dokumenata, datoteke i pohrana; brisanje dokumenta čisti datoteke s diska; 115 testova |

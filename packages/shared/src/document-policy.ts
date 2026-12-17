@@ -22,6 +22,7 @@ const ALL_ACTIONS: readonly DocumentAction[] = [
   'submit',
   'change_status',
   'grade',
+  'create_version',
   'view_audit',
   'delete',
 ];
@@ -33,7 +34,7 @@ const ALL_ACTIONS: readonly DocumentAction[] = [
  * - admin: everything, on every document
  * - owner (manages the document, usually the mentor who created it): everything on it;
  *   grading only if they are a mentor
- * - mentor (supervises): edit, change status, grade, see the audit log
+ * - mentor (supervises): edit, change status, grade, save official versions, see the audit log
  * - editor (writes, usually the student): edit the text and abstract, submit and withdraw;
  *   the text is read-only once the document is finished or graded
  * - viewer: read only
@@ -52,12 +53,13 @@ export function documentPermissions(
   switch (subject.memberRole) {
     case 'owner':
       add('view', 'edit_content', 'edit_abstract', 'edit_details', 'manage_members');
-      add('change_status', 'view_audit', 'delete');
+      add('change_status', 'create_version', 'view_audit', 'delete');
       if (submittable) add('submit');
       if (canGrade) add('grade');
       break;
     case 'mentor':
-      add('view', 'edit_content', 'edit_abstract', 'edit_details', 'change_status', 'view_audit');
+      add('view', 'edit_content', 'edit_abstract', 'edit_details', 'change_status');
+      add('create_version', 'view_audit');
       if (submittable) add('submit');
       if (canGrade) add('grade');
       break;
