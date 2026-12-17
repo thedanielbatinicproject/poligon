@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,7 +25,16 @@ import type { DocumentsService } from '../documents/documents.service.js';
 export const JOB_NAME = 'poligon-root';
 const LOG_TAIL_BYTES = 200 * 1024;
 
+/** Playground compiles waiting beyond this are refused rather than queued. */
+const MAX_WAITING_STANDALONE = 20;
+
 type RenderRow = typeof documentRenders.$inferSelect;
+export type CompileOutcome = {
+  pdf: Buffer | null;
+  error: string | null;
+  diagnostics: Diagnostic[];
+  log: string;
+};
 type Source = {
   latexContent: string;
   files: { name: string; key: string }[];
@@ -244,10 +253,34 @@ export class RenderService {
     await this.publish(documentId);
   }
 
+  /**
+   * Compile text that belongs to no document (the playground), through the same queue and
+   * sandbox. Resolves when the compile has finished.
+   */
+  async compileStandalone(
+    latexContent: string,
+    engine: TexEngine,
+    timeoutMs: number,
+  ): Promise<CompileOutcome> {
+    if (this.deps.queue.stats.queued >= MAX_WAITING_STANDALONE) {
+      throw new HttpError(
+        503,
+        'Previše zahtjeva za kompajliranje, pokušajte uskoro',
+        'render_busy',
+      );
+    }
+    return new Promise((resolve, reject) => {
+      this.deps.queue.enqueue(`standalone:${randomUUID()}`, () =>
+        this.runTex({ latexContent, files: [] }, engine, timeoutMs).then(resolve, reject),
+      );
+    });
+  }
+
   private async runTex(
     source: Source,
     engine: TexEngine,
-  ): Promise<{ pdf: Buffer | null; error: string | null; diagnostics: Diagnostic[]; log: string }> {
+    timeoutMs = this.deps.timeoutMs,
+  ): Promise<CompileOutcome> {
     if (this.texAvailable === false && !(await this.checkAvailability())) {
       return {
         pdf: null,
@@ -277,7 +310,7 @@ export class RenderService {
         workDir,
         jobName: JOB_NAME,
         engine,
-        timeoutMs: this.deps.timeoutMs,
+        timeoutMs,
       });
       const log = await fs
         .readFile(path.join(workDir, `${JOB_NAME}.log`), 'utf8')
@@ -289,7 +322,7 @@ export class RenderService {
       if (result.timedOut) {
         return {
           pdf: null,
-          error: `Kompajliranje je prekinuto nakon ${Math.round(this.deps.timeoutMs / 1000)} s`,
+          error: `Kompajliranje je prekinuto nakon ${Math.round(timeoutMs / 1000)} s`,
           diagnostics,
           log,
         };

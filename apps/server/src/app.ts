@@ -35,6 +35,8 @@ import { createDocumentTasksRouter, createTasksRouter } from './modules/tasks/ta
 import { TasksService } from './modules/tasks/tasks.service.js';
 import { createAdminRouter } from './modules/admin/admin.routes.js';
 import { AdminService } from './modules/admin/admin.service.js';
+import { createPlaygroundRouter } from './modules/playground/playground.routes.js';
+import { PlaygroundService } from './modules/playground/playground.service.js';
 import { createRenderRouter } from './modules/render/render.routes.js';
 import { RenderService } from './modules/render/render.service.js';
 import { RenderQueue } from './render/render-queue.js';
@@ -68,6 +70,7 @@ export type AppContext = {
   auth: AuthService;
   events: EventBus;
   render: RenderService;
+  playground: PlaygroundService;
 };
 
 export function createApp({
@@ -111,6 +114,12 @@ export function createApp({
     timeoutMs: config.render.timeoutMs,
     logger,
   });
+  const playgroundService = new PlaygroundService(
+    db,
+    renderService,
+    config.playgroundDailyLimit,
+    config.render.timeoutMs,
+  );
   const adminService = new AdminService({
     db,
     audit,
@@ -155,6 +164,7 @@ export function createApp({
   api.use('/documents/:id', createRenderRouter(renderService, limits.render));
   api.use('/documents/:id/tasks', createDocumentTasksRouter(tasksService));
   api.use('/tasks', createTasksRouter(tasksService));
+  api.use('/playground', createPlaygroundRouter(playgroundService, limits.playground));
   api.use('/messages', createMessagesRouter(messagesService, limits.sendMessage));
   api.use('/documents', createDocumentsRouter(documentsService));
   api.use('/document-types', createDocumentTypesRouter(documentTypesService));
@@ -165,5 +175,5 @@ export function createApp({
   if (spa) app.use(spa);
 
   app.use(errorHandler);
-  return { app, sessionStore, auth, events, render: renderService };
+  return { app, sessionStore, auth, events, render: renderService, playground: playgroundService };
 }

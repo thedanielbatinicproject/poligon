@@ -1,4 +1,4 @@
-import { rateLimit, type Options } from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit, type Options } from 'express-rate-limit';
 import type { ApiError } from '@poligon/shared';
 
 const tooMany: ApiError = {
@@ -30,6 +30,16 @@ export function createRateLimits(enabled = true) {
       limit: 20,
       skip,
       keyGenerator: (_req, res) => `user:${String(res.locals.user?.id)}`,
+    }),
+    /** Signed-in users by id, guests by IP. */
+    playground: limiter({
+      windowMs: 60_000,
+      limit: 10,
+      skip,
+      keyGenerator: (req, res) =>
+        res.locals.user
+          ? `user:${String(res.locals.user.id)}`
+          : `ip:${ipKeyGenerator(req.ip ?? '')}`,
     }),
     sendMessage: limiter({
       windowMs: 60_000,

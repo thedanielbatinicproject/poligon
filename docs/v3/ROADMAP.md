@@ -10,9 +10,9 @@
 | | |
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
-| **Faza** | 2: domenski moduli |
-| **Zadnje napravljeno** | Faza 5: render servis (red, bwrap/prlimit/docker izolacija, latexmk, parser logova, keš po hashu izvora, PDF uz verziju); 160 testova |
-| **Sljedeći korak** | 2.8 playground i 2.9 (`/latex-content` se ne prenosi) |
+| **Faza** | 3: realtime |
+| **Zadnje napravljeno** | 2.8 playground (gosti 15 kompajliranja dnevno po IP-u, provjera na samom kompajliranju) i 2.9 (`/latex-content` i vanjski renderer uklonjeni); faza 2 gotova; 166 testova |
+| **Sljedeći korak** | Faza 3: realtime (Yjs i Socket.IO u glavnom servisu) |
 | **Blokirano na** | Ništa |
 
 ---
@@ -114,8 +114,8 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 - [x] 2.5 Tasks: CRUD, po dokumentu i po korisniku, kalendar (filtar `from`/`to`), dodjela samo članovima dokumenta
 - [x] 2.6 Chat i poruke: razgovori, partneri, nepročitane, brisanje poruke (pošiljatelj, za oboje) i razgovora (samo za sebe); događaji idu na `EventBus` koji će Socket.IO proslijediti (faza 3)
 - [x] 2.7 Admin: sesije (pregled i opoziv), statistike, stanje diska i baze, globalni audit log s filtrima; status render servisa se spaja u fazi 5
-- [ ] 2.8 Playground: kompajliranje za goste s limitom (rate limit po IP-u i sesiji)
-- [ ] 2.9 Javni `/latex-content/:token` endpoint: ukloniti ili ograničiti (kratki rok, jednokratni token); vanjski renderer isključen po defaultu
+- [x] 2.8 Playground: kompajliranje za goste s dnevnim limitom po IP-u (`PLAYGROUND_DAILY_LIMIT`, atomarno, provjera na samom kompajliranju; v2 je provjeravao samo na zasebnom endpointu), prijavljeni bez dnevnog limita; svi imaju rate limit po minuti; kraći timeout (30 s)
+- [x] 2.9 Javni `/latex-content/:token` endpoint i vanjski renderer (latexonline.cc) nisu preneseni: sve se kompajlira lokalno u sandboxu
 
 ### Faza 3: realtime
 - [ ] 3.1 Yjs WebSocket na `/yjs/:documentId` unutar glavnog servisa; pri spajanju provjera sesije i prava na dokument (čitanje ili pisanje)
@@ -237,3 +237,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-17 | Faza 2.6: izravne poruke, `conversation_clears`, `EventBus`; 135 testova |
 | 2026-12-17 | Faza 2.7: admin pregled; vlasnik rekao da se faze nastavljaju bez pitanja dok god ne treba ništa na VPS-u |
 | 2026-12-17 | Faza 5 (prije 2.8, jer playground ovisi o njoj): render servis, sandbox testovi s pravim TeX-om, TeX u CI-ju |
+| 2026-12-17 | Faza 2.8 i 2.9: playground s dnevnim limitom; faza 2 zatvorena |

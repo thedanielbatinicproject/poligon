@@ -26,7 +26,7 @@ async function main(): Promise<void> {
   const storage = new FileStorage(config.storageDir);
   await storage.init();
 
-  const { app, sessionStore, render } = createApp({
+  const { app, sessionStore, render, playground } = createApp({
     config,
     logger,
     db: database.db,
@@ -40,7 +40,10 @@ async function main(): Promise<void> {
   });
 
   const pruneTimer = setInterval(
-    () => sessionStore.pruneExpired().catch((err) => logger.error({ err }, 'Session prune failed')),
+    () => {
+      sessionStore.pruneExpired().catch((err) => logger.error({ err }, 'Session prune failed'));
+      playground.prune().catch((err) => logger.error({ err }, 'Playground quota prune failed'));
+    },
     60 * 60 * 1000,
   );
   pruneTimer.unref();

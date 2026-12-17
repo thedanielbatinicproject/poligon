@@ -62,6 +62,8 @@ const envSchema = z
     RENDER_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(600).default(90),
     RENDER_MEMORY_MB: z.coerce.number().int().min(128).max(8192).default(1024),
     RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
+    /** Playground compiles a day for visitors who are not signed in (per IP). */
+    PLAYGROUND_DAILY_LIMIT: z.coerce.number().int().min(0).max(10_000).default(15),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== 'production') return;
@@ -129,6 +131,7 @@ export type AppConfig = {
   /** null when Google login is not configured. */
   google: GoogleConfig | null;
   render: RenderConfig;
+  playgroundDailyLimit: number;
   version: string;
 };
 
@@ -211,6 +214,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       memoryBytes: env.RENDER_MEMORY_MB * 1024 * 1024,
       concurrency: env.RENDER_CONCURRENCY,
     },
+    playgroundDailyLimit: env.PLAYGROUND_DAILY_LIMIT,
     version: source.npm_package_version ?? '3.0.0-dev',
   };
 }
