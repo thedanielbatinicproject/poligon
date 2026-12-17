@@ -39,6 +39,7 @@ const updatedAt = () =>
 export const userRole = pgEnum('user_role', ['user', 'student', 'mentor', 'admin']);
 export const language = pgEnum('language', ['hr', 'en']);
 export const theme = pgEnum('theme', ['light', 'dark', 'auto']);
+export const oauthProvider = pgEnum('oauth_provider', ['google']);
 export const authTokenPurpose = pgEnum('auth_token_purpose', [
   'email_verification',
   'password_reset',
@@ -66,12 +67,10 @@ export const users = pgTable(
   {
     id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
     email: text('email').notNull(),
-    /** eduPersonPrincipalName from AAI@EduHr; null for local-only accounts. */
-    principalName: text('principal_name').unique(),
     firstName: text('first_name').notNull(),
     lastName: text('last_name').notNull(),
     displayName: text('display_name'),
-    affiliation: text('affiliation'),
+    avatarUrl: text('avatar_url'),
     role: userRole('role').notNull().default('user'),
     preferredLanguage: language('preferred_language').notNull().default('hr'),
     emailVerifiedAt: timestamptz('email_verified_at'),
@@ -83,7 +82,7 @@ export const users = pgTable(
   (t) => [uniqueIndex('users_email_lower_idx').on(sql`lower(${t.email})`)],
 );
 
-/** Password login for a user. A user has at most one; SAML-only users have none. */
+/** Password login for a user. A user has at most one; Google-only users have none. */
 export const localCredentials = pgTable('local_credentials', {
   userId: integer('user_id')
     .primaryKey()
@@ -92,6 +91,26 @@ export const localCredentials = pgTable('local_credentials', {
   passwordChangedAt: timestamptz('password_changed_at').notNull().defaultNow(),
   createdAt: createdAt(),
 });
+
+/** External login identities (Google). One user can have several; each identity belongs to one user. */
+export const oauthAccounts = pgTable(
+  'oauth_accounts',
+  {
+    provider: oauthProvider('provider').notNull(),
+    /** The provider's stable user id (OIDC `sub`), never the email. */
+    providerUserId: text('provider_user_id').notNull(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    createdAt: createdAt(),
+    lastUsedAt: timestamptz('last_used_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.provider, t.providerUserId] }),
+    index('oauth_accounts_user_idx').on(t.userId),
+  ],
+);
 
 /** Single-use tokens sent by email. Only a SHA-256 hash of the token is stored. */
 export const authTokens = pgTable(

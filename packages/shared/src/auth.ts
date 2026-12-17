@@ -57,7 +57,7 @@ export const changePasswordRequestSchema = z.object({
 });
 export type ChangePasswordRequest = z.infer<typeof changePasswordRequestSchema>;
 
-export const authMethodSchema = z.enum(['local', 'saml']);
+export const authMethodSchema = z.enum(['local', 'google']);
 export type AuthMethod = z.infer<typeof authMethodSchema>;
 
 export const currentUserSchema = z.object({
@@ -70,6 +70,7 @@ export const currentUserSchema = z.object({
   preferredLanguage: languageSchema,
   /** Whether the account can log in with a password (drives "change password" in the UI). */
   hasLocalPassword: z.boolean(),
+  avatarUrl: z.string().nullable(),
   authMethod: authMethodSchema,
 });
 export type CurrentUser = z.infer<typeof currentUserSchema>;
@@ -77,6 +78,6 @@ export type CurrentUser = z.infer<typeof currentUserSchema>;
 export const authProvidersSchema = z.object({
   local: z.boolean(),
   registration: z.boolean(),
-  saml: z.boolean(),
+  google: z.boolean(),
 });
 export type AuthProviders = z.infer<typeof authProvidersSchema>;

@@ -2,6 +2,7 @@ import type { Request, RequestHandler } from 'express';
 import session from 'express-session';
 import type { AuthMethod } from '@poligon/shared';
 import type { AppConfig } from '../../config/env.js';
+import type { PendingGoogleLogin } from './google.js';
 import type { PgSessionStore } from './session-store.js';
 
 declare module 'express-session' {
@@ -9,6 +10,8 @@ declare module 'express-session' {
     userId: number;
     authMethod: AuthMethod;
     client: { ip: string | undefined; userAgent: string | undefined };
+    /** Set between the redirect to Google and its callback. */
+    googleLogin: PendingGoogleLogin;
   }
 }
 
@@ -49,6 +52,12 @@ export function establishSession(
       req.session.client = { ip: req.ip, userAgent: req.get('user-agent')?.slice(0, 500) };
       req.session.save((saveErr) => (saveErr ? reject(saveErr) : resolve()));
     });
+  });
+}
+
+export function saveSession(req: Request): Promise<void> {
+  return new Promise((resolve, reject) => {
+    req.session.save((err) => (err ? reject(err) : resolve()));
   });
 }
 

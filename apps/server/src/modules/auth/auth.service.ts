@@ -181,7 +181,7 @@ export class AuthService {
   }
 
   /**
-   * Set a new password from an emailed token. Also works for AAI@EduHr accounts, which then gain
+   * Set a new password from an emailed token. Also works for Google-only accounts, which then gain
    * a password login. Proves ownership of the email, so it also marks the email as verified.
    * Every existing session of the user is ended.
    */
@@ -236,6 +236,7 @@ export class AuthService {
       role: u.role,
       preferredLanguage: u.preferredLanguage,
       hasLocalPassword: row.hasLocal,
+      avatarUrl: u.avatarUrl,
       authMethod,
     };
   }

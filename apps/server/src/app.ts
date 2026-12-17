@@ -13,7 +13,11 @@ import type { Mailer } from './mail/mailer.js';
 import { AuthService } from './modules/auth/auth.service.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { loadCurrentUser } from './modules/auth/middleware.js';
-import { SamlProvider } from './modules/auth/saml.js';
+import {
+  createGoogleOidcClient,
+  GoogleAuth,
+  type GoogleOidcClient,
+} from './modules/auth/google.js';
 import { createSessionMiddleware } from './modules/auth/session.js';
 import { PgSessionStore } from './modules/auth/session-store.js';
 
@@ -22,13 +26,22 @@ export type AppDeps = {
   logger: Logger;
   db: Database;
   mailer: Mailer;
+  /** Overrides the real Google client (tests). */
+  googleClient?: GoogleOidcClient;
   /** Defaults to true; tests turn rate limiting off. */
   rateLimits?: boolean;
 };
 
 export type AppContext = { app: Express; sessionStore: PgSessionStore; auth: AuthService };
 
-export function createApp({ config, logger, db, mailer, rateLimits = true }: AppDeps): AppContext {
+export function createApp({
+  config,
+  logger,
+  db,
+  mailer,
+  googleClient,
+  rateLimits = true,
+}: AppDeps): AppContext {
   const app = express();
   app.disable('x-powered-by');
   // Trust exactly the configured number of proxies, so req.ip cannot be spoofed via X-Forwarded-For.
@@ -36,7 +49,8 @@ export function createApp({ config, logger, db, mailer, rateLimits = true }: App
 
   const sessionStore = new PgSessionStore(db, config.session.ttlDays * 24 * 60 * 60 * 1000);
   const auth = new AuthService({ db, mailer, sessionStore, config, logger });
-  const saml = config.saml ? new SamlProvider(config.saml, db) : null;
+  const googleOidc = googleClient ?? (config.google ? createGoogleOidcClient(config.google) : null);
+  const google = googleOidc ? new GoogleAuth(googleOidc, db) : null;
   const limits = createRateLimits(rateLimits);
 
   app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
@@ -44,8 +58,7 @@ export function createApp({ config, logger, db, mailer, rateLimits = true }: App
 
   const api = express.Router();
   api.use(limits.api);
-  // The SAML callback is a cross-site POST from the identity provider by design.
-  api.use(requireSameOrigin(config.publicOrigin, ['/auth/saml/callback']));
+  api.use(requireSameOrigin(config.publicOrigin));
   api.use(express.json({ limit: '2mb' }));
   api.use(createSessionMiddleware(config, sessionStore));
   api.use(loadCurrentUser(auth));
@@ -62,7 +75,8 @@ export function createApp({ config, logger, db, mailer, rateLimits = true }: App
     '/auth',
     createAuthRouter({
       auth,
-      saml,
+      google,
+      publicUrl: config.publicUrl,
       limits,
       registrationEnabled: config.localRegistrationEnabled,
     }),

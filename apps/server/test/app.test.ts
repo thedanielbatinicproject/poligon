@@ -75,8 +75,8 @@ describe('config', () => {
     ).toThrow(/SESSION_SECRET/);
   });
 
-  it('requires all SAML settings together', () => {
-    expect(() => loadConfig({ SAML_ENTRY_POINT: 'https://idp.example' })).toThrow(/SAML/);
+  it('requires both Google settings together', () => {
+    expect(() => loadConfig({ GOOGLE_CLIENT_ID: 'id' })).toThrow(/GOOGLE/);
   });
 
   it('uses secure cookies when served over https', () => {

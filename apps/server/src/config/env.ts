@@ -44,10 +44,8 @@ const envSchema = z
     MAIL_PASS: optionalString,
     MAIL_FROM: z.string().default('Poligon <no-reply@poligon.live>'),
 
-    SAML_ENTRY_POINT: optionalString,
-    SAML_ISSUER: optionalString,
-    SAML_IDP_CERT: optionalString,
-    SAML_SP_PRIVATE_KEY: optionalString,
+    GOOGLE_CLIENT_ID: optionalString,
+    GOOGLE_CLIENT_SECRET: optionalString,
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== 'production') return;
@@ -72,12 +70,11 @@ const envSchema = z
 
 type Env = z.infer<typeof envSchema>;
 
-export type SamlConfig = {
-  entryPoint: string;
-  issuer: string;
-  idpCert: string;
-  callbackUrl: string;
-  privateKey: string | undefined;
+export type GoogleConfig = {
+  clientId: string;
+  clientSecret: string;
+  /** Must be registered as an authorized redirect URI in Google Cloud Console. */
+  redirectUri: string;
 };
 
 export type MailConfig = {
@@ -103,8 +100,8 @@ export type AppConfig = {
   session: { secret: string; ttlDays: number; secureCookie: boolean };
   localRegistrationEnabled: boolean;
   mail: { from: string; smtp: MailConfig | null };
-  /** null when SAML (AAI@EduHr) is not configured. */
-  saml: SamlConfig | null;
+  /** null when Google login is not configured. */
+  google: GoogleConfig | null;
   version: string;
 };
 
@@ -124,10 +121,9 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
   const env = parsed.data;
   const publicUrl = env.PUBLIC_URL.replace(/\/+$/, '');
 
-  const samlValues = [env.SAML_ENTRY_POINT, env.SAML_ISSUER, env.SAML_IDP_CERT];
-  if (samlValues.some(Boolean) && !samlValues.every(Boolean)) {
+  if (Boolean(env.GOOGLE_CLIENT_ID) !== Boolean(env.GOOGLE_CLIENT_SECRET)) {
     throw new ConfigError(
-      'Invalid environment configuration:\n  - SAML_*: set all of SAML_ENTRY_POINT, SAML_ISSUER and SAML_IDP_CERT, or none',
+      'Invalid environment configuration:\n  - GOOGLE_*: set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither',
     );
   }
 
@@ -160,14 +156,12 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
           }
         : null,
     },
-    saml:
-      env.SAML_ENTRY_POINT && env.SAML_ISSUER && env.SAML_IDP_CERT
+    google:
+      env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
         ? {
-            entryPoint: env.SAML_ENTRY_POINT,
-            issuer: env.SAML_ISSUER,
-            idpCert: env.SAML_IDP_CERT,
-            callbackUrl: `${publicUrl}/api/auth/saml/callback`,
-            privateKey: env.SAML_SP_PRIVATE_KEY,
+            clientId: env.GOOGLE_CLIENT_ID,
+            clientSecret: env.GOOGLE_CLIENT_SECRET,
+            redirectUri: `${publicUrl}/api/auth/google/callback`,
           }
         : null,
     version: source.npm_package_version ?? '3.0.0-dev',

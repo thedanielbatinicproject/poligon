@@ -39,7 +39,7 @@ async function main(): Promise<void> {
 
   server.listen(config.port, config.host, () => {
     logger.info(`Poligon server listening on http://${config.host}:${config.port}`);
-    if (!config.saml) logger.info('AAI@EduHr (SAML) login is not configured');
+    if (!config.google) logger.info('Google login is not configured');
   });
 
   const shutdown = (signal: string) => {

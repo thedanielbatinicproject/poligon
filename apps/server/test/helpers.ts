@@ -8,6 +8,7 @@ import { createApp } from '../src/app.js';
 import { loadConfig, type AppConfig } from '../src/config/env.js';
 import { createDatabase } from '../src/db/client.js';
 import { MemoryMailer } from '../src/mail/mailer.js';
+import type { GoogleOidcClient } from '../src/modules/auth/google.js';
 import { TEST_DATABASE_URL } from './test-db.js';
 
 export const ORIGIN = 'http://localhost:5173';
@@ -16,7 +17,10 @@ export const ORIGIN = 'http://localhost:5173';
  * A fresh app per test file against the shared test database. Tables are emptied before each
  * test. Call at the top level of a test file.
  */
-export function setupTestApp(env: Record<string, string> = {}) {
+export function setupTestApp(
+  env: Record<string, string> = {},
+  extra: { googleClient?: GoogleOidcClient } = {},
+) {
   const distDir = fs.mkdtempSync(path.join(os.tmpdir(), 'poligon-web-'));
   fs.writeFileSync(path.join(distDir, 'index.html'), '<!doctype html><title>Poligon</title>');
 
@@ -35,6 +39,7 @@ export function setupTestApp(env: Record<string, string> = {}) {
     db: database.db,
     mailer,
     rateLimits: false,
+    ...extra,
   });
 
   beforeEach(async () => {

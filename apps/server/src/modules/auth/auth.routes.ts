@@ -1,4 +1,4 @@
-import express, { Router } from 'express';
+import { Router } from 'express';
 import {
   changePasswordRequestSchema,
   completeRegistrationRequestSchema,
@@ -8,26 +8,28 @@ import {
   resetPasswordRequestSchema,
   type AuthProviders,
 } from '@poligon/shared';
-import { notFound } from '../../http/errors.js';
+import { HttpError, notFound } from '../../http/errors.js';
 import type { RateLimits } from '../../http/rate-limit.js';
 import { parseBody } from '../../http/validate.js';
 import type { AuthService } from './auth.service.js';
 import { requireUser } from './middleware.js';
-import type { SamlProvider } from './saml.js';
-import { destroySession, establishSession, SESSION_COOKIE } from './session.js';
+import type { GoogleAuth } from './google.js';
+import { destroySession, establishSession, saveSession, SESSION_COOKIE } from './session.js';
 
 export type AuthRouterDeps = {
   auth: AuthService;
-  saml: SamlProvider | null;
+  google: GoogleAuth | null;
+  publicUrl: string;
   limits: RateLimits;
   registrationEnabled: boolean;
 };
 
 export function createAuthRouter({
   auth,
-  saml,
+  google,
   limits,
   registrationEnabled,
+  publicUrl,
 }: AuthRouterDeps): Router {
   const router = Router();
 
@@ -35,7 +37,7 @@ export function createAuthRouter({
     const body: AuthProviders = {
       local: true,
       registration: registrationEnabled,
-      saml: saml !== null,
+      google: google !== null,
     };
     res.json(body);
   });
@@ -87,31 +89,29 @@ export function createAuthRouter({
     res.status(204).end();
   });
 
-  router.get('/saml/login', async (_req, res) => {
-    if (!saml) throw notFound('AAI@EduHr prijava nije konfigurirana');
-    res.redirect(await saml.loginUrl());
+  router.get('/google/login', async (req, res) => {
+    if (!google) throw notFound('Google prijava nije konfigurirana');
+    const { url, pending } = await google.start();
+    req.session.googleLogin = pending;
+    await saveSession(req);
+    res.redirect(url.href);
   });
 
-  router.get('/saml/metadata', (_req, res) => {
-    if (!saml) throw notFound('AAI@EduHr prijava nije konfigurirana');
-    res.type('application/xml').send(saml.metadata());
+  // Google redirects the browser here (a top-level GET, so the SameSite=Lax cookie is sent).
+  router.get('/google/callback', async (req, res) => {
+    if (!google) throw notFound('Google prijava nije konfigurirana');
+    const pending = req.session.googleLogin;
+    delete req.session.googleLogin;
+    try {
+      const userId = await google.finish(new URL(req.originalUrl, publicUrl), pending);
+      await establishSession(req, userId, 'google');
+      res.redirect(303, '/');
+    } catch (err) {
+      req.log.warn({ err }, 'Google login failed');
+      const code = err instanceof HttpError ? err.code : 'google_failed';
+      res.redirect(303, `/login?error=${encodeURIComponent(code)}`);
+    }
   });
-
-  router.post(
-    '/saml/callback',
-    express.urlencoded({ extended: false, limit: '512kb' }),
-    async (req, res) => {
-      if (!saml) throw notFound('AAI@EduHr prijava nije konfigurirana');
-      try {
-        const userId = await saml.handleCallback(req.body as Record<string, string>);
-        await establishSession(req, userId, 'saml');
-        res.redirect(303, '/');
-      } catch (err) {
-        req.log.warn({ err }, 'SAML login failed');
-        res.redirect(303, '/login?error=saml');
-      }
-    },
-  );
 
   return router;
 }

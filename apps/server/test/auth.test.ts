@@ -225,22 +225,21 @@ describe('password reset', () => {
     expect(row?.tokenHash).not.toContain(token);
   });
 
-  it('gives an AAI-only account a password login', async () => {
+  it('gives a Google-only account a password login', async () => {
     await t.db.insert(users).values({
-      email: 'aai@fer.hr',
-      principalName: 'aai@fer.hr',
+      email: 'google@gmail.com',
       firstName: 'A',
       lastName: 'I',
       emailVerifiedAt: new Date(),
     });
-    await t.agent().post('/api/auth/forgot-password').send({ email: 'aai@fer.hr' });
+    await t.agent().post('/api/auth/forgot-password').send({ email: 'google@gmail.com' });
     const token = tokenFromMail(t.mailer.last()?.text);
     await t
       .agent()
       .post('/api/auth/reset-password')
       .send({ token, password: PASSWORD })
       .expect(204);
-    await login(t.agent(), 'aai@fer.hr').expect(200);
+    await login(t.agent(), 'google@gmail.com').expect(200);
   });
 });
 
@@ -277,10 +276,10 @@ describe('change password', () => {
 describe('providers', () => {
   it('reports which login methods are available', async () => {
     const res = await request(t.app).get('/api/auth/providers').expect(200);
-    expect(res.body).toEqual({ local: true, registration: true, saml: false });
+    expect(res.body).toEqual({ local: true, registration: true, google: false });
   });
 
-  it('SAML endpoints are 404 when SAML is not configured', async () => {
-    await request(t.app).get('/api/auth/saml/login').expect(404);
+  it('Google endpoints are 404 when Google login is not configured', async () => {
+    await request(t.app).get('/api/auth/google/login').expect(404);
   });
 });
