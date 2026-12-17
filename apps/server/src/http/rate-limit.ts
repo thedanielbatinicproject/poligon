@@ -24,5 +24,12 @@ export function createRateLimits(enabled = true) {
     login: limiter({ windowMs: 15 * 60_000, limit: 10, skip, skipSuccessfulRequests: true }),
     register: limiter({ windowMs: 60 * 60_000, limit: 5, skip }),
     emailAction: limiter({ windowMs: 60 * 60_000, limit: 5, skip }),
+    /** Per signed-in user, not per IP (used after requireUser). */
+    sendMessage: limiter({
+      windowMs: 60_000,
+      limit: 30,
+      skip,
+      keyGenerator: (_req, res) => `user:${String(res.locals.user?.id)}`,
+    }),
   };
 }

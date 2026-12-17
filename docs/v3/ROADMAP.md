@@ -11,8 +11,8 @@
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
 | **Faza** | 2: domenski moduli |
-| **Zadnje napravljeno** | 2.5 zadaci (na dokumentu i osobni, dodjela, zatvaranje, filtri za kalendar); 127 testova |
-| **Sljedeći korak** | 2.6 chat i poruke |
+| **Zadnje napravljeno** | 2.6 izravne poruke (razgovori, nepročitane, brisanje poruke i razgovora, sabirnica događaja za realtime); 135 testova |
+| **Sljedeći korak** | 2.7 admin (statistike, disk, sesije) |
 | **Blokirano na** | Ništa |
 
 ---
@@ -48,6 +48,7 @@ opći raspored) **ostaje**. Kod iznutra se gradi ispočetka, po fazama.
 | D19 | Datoteke: dopuštene samo slike (png, jpg, gif), PDF i LaTeX/tekstualni izvori (UTF-8); sadržaj se provjerava, a ne samo ekstenzija; naziv se svodi na ASCII bez razmaka (da radi u `\includegraphics`) i jedinstven je po dokumentu | Nema HTML-a ni SVG-a (XSS), naziv je siguran za LaTeX i za disk |
 | D20 | Datoteke se spremaju izvan web roota pod nasumičnim imenom (`STORAGE_DIR`), poslužuju se samo kroz provjeru dozvola, s `CSP: sandbox` i `nosniff`; inline se prikazuju samo slike i PDF | Popravlja javno dostupne PDF-ove iz v2 |
 | D21 | Zadaci na dokumentu vidljivi su svim članovima; dodaju ih owner, mentor i editor, owner i mentor uređuju i brišu sve, ostali samo svoje; osoba kojoj je zadatak dodijeljen smije ga samo zatvoriti ili otvoriti. Osobni zadaci (bez dokumenta) vide samo autor i osoba kojoj je dodijeljen; drugima ih dodjeljuju samo mentori i admini. Tko napusti dokument, gubi tamošnje dodjele | U v2 je svaki mentor mogao uređivati svačiji zadatak, a student nije vidio zadatke dokumenta koje nije sam napravio |
+| D22 | Poruke: svatko može pisati svakom aktivnom korisniku (30 poruka u minuti po korisniku); obrisana poruka ostaje kao oznaka „obrisano” bez teksta; „obriši razgovor” skriva povijest samo meni; onemogućenom računu se ne može pisati, ali povijest ostaje | Razgovor ostaje razumljiv obojici, a nitko ne može drugome izbrisati povijest |
 
 ## Ciljana arhitektura
 
@@ -110,7 +111,7 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 - [x] 2.3 Verzije dokumenata: ručni snapshot s oznakom (owner, mentor, admin), popis, pregled, vraćanje, PDF verzije (snapshot pri renderiranju dolazi u fazi 5; diff kasnije)
 - [x] 2.4 Files: upload slika i dokumenata (provjera tipa i veličine, nasumični nazivi na disku), posluživanje **samo** kroz provjeru dozvola
 - [x] 2.5 Tasks: CRUD, po dokumentu i po korisniku, kalendar (filtar `from`/`to`), dodjela samo članovima dokumenta
-- [ ] 2.6 Chat i poruke: razgovori, partneri, brisanje
+- [x] 2.6 Chat i poruke: razgovori, partneri, nepročitane, brisanje poruke (pošiljatelj, za oboje) i razgovora (samo za sebe); događaji idu na `EventBus` koji će Socket.IO proslijediti (faza 3)
 - [ ] 2.7 Admin: sesije (pregled i opoziv), statistike, stanje diska, status render servisa
 - [ ] 2.8 Playground: kompajliranje za goste s limitom (rate limit po IP-u i sesiji)
 - [ ] 2.9 Javni `/latex-content/:token` endpoint: ukloniti ili ograničiti (kratki rok, jednokratni token); vanjski renderer isključen po defaultu
@@ -231,3 +232,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-17 | Popravak za Postgres 18 (RESTRICT vraća kod 23001) |
 | 2026-12-17 | Faza 2.3 i 2.4: verzije dokumenata, datoteke i pohrana; brisanje dokumenta čisti datoteke s diska; 115 testova |
 | 2026-12-17 | Faza 2.5: zadaci (dokument i osobni), pravila `create_task` i `manage_tasks`, filtri za kalendar; 127 testova |
+| 2026-12-17 | Faza 2.6: izravne poruke, `conversation_clears`, `EventBus`; 135 testova |

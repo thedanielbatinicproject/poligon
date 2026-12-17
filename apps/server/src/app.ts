@@ -33,6 +33,9 @@ import { createFilesRouter } from './modules/files/files.routes.js';
 import { FilesService } from './modules/files/files.service.js';
 import { createDocumentTasksRouter, createTasksRouter } from './modules/tasks/tasks.routes.js';
 import { TasksService } from './modules/tasks/tasks.service.js';
+import { createMessagesRouter } from './modules/messages/messages.routes.js';
+import { MessagesService } from './modules/messages/messages.service.js';
+import { EventBus } from './realtime/events.js';
 import { createVersionsRouter } from './modules/versions/versions.routes.js';
 import { VersionsService } from './modules/versions/versions.service.js';
 import type { FileStorage } from './storage/storage.js';
@@ -51,7 +54,12 @@ export type AppDeps = {
   rateLimits?: boolean;
 };
 
-export type AppContext = { app: Express; sessionStore: PgSessionStore; auth: AuthService };
+export type AppContext = {
+  app: Express;
+  sessionStore: PgSessionStore;
+  auth: AuthService;
+  events: EventBus;
+};
 
 export function createApp({
   config,
@@ -79,6 +87,8 @@ export function createApp({
   const versionsService = new VersionsService(db, storage, documentsService, audit);
   const tasksService = new TasksService(db, documentsService, audit);
   const documentTypesService = new DocumentTypesService(db, audit);
+  const events = new EventBus();
+  const messagesService = new MessagesService(db, events);
 
   app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
   app.use(helmet());
@@ -114,6 +124,7 @@ export function createApp({
   api.use('/documents/:id/versions', createVersionsRouter(versionsService));
   api.use('/documents/:id/tasks', createDocumentTasksRouter(tasksService));
   api.use('/tasks', createTasksRouter(tasksService));
+  api.use('/messages', createMessagesRouter(messagesService, limits.sendMessage));
   api.use('/documents', createDocumentsRouter(documentsService));
   api.use('/document-types', createDocumentTypesRouter(documentTypesService));
   api.use(apiNotFound);
@@ -123,5 +134,5 @@ export function createApp({
   if (spa) app.use(spa);
 
   app.use(errorHandler);
-  return { app, sessionStore, auth };
+  return { app, sessionStore, auth, events };
 }

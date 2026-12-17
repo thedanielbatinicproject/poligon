@@ -323,11 +323,28 @@ export const messages = pgTable(
     body: text('body').notNull(),
     sentAt: timestamptz('sent_at').notNull().defaultNow(),
     readAt: timestamptz('read_at'),
+    /** Set when the sender deletes the message; the body is then emptied. */
+    deletedAt: timestamptz('deleted_at'),
   },
   (t) => [
-    index('messages_sender_idx').on(t.senderId, t.sentAt),
-    index('messages_recipient_idx').on(t.recipientId, t.sentAt),
+    index('messages_sender_idx').on(t.senderId, t.recipientId, t.id),
+    index('messages_recipient_idx').on(t.recipientId, t.senderId, t.id),
   ],
+);
+
+/** "Clear conversation" is per user: messages up to `clearedUpTo` are hidden from `userId` only. */
+export const conversationClears = pgTable(
+  'conversation_clears',
+  {
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    partnerId: integer('partner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    clearedUpTo: bigint('cleared_up_to', { mode: 'number' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.partnerId] })],
 );
 
 /* ------------------------------------------------------------ bookkeeping */
