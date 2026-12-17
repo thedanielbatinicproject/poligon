@@ -5,16 +5,10 @@ import {
   type DocumentTypeInput,
 } from '@poligon/shared';
 import type { Database } from '../../db/client.js';
+import { isReferenceViolation, isUniqueViolation } from '../../db/errors.js';
 import { documentTypes } from '../../db/schema.js';
 import { HttpError, notFound } from '../../http/errors.js';
 import type { AuditService } from '../audit/audit.service.js';
-
-function pgCode(err: unknown): string | undefined {
-  for (const c of [err, (err as { cause?: unknown })?.cause]) {
-    if (c && typeof c === 'object' && 'code' in c && typeof c.code === 'string') return c.code;
-  }
-  return undefined;
-}
 
 const nameTaken = () =>
   new HttpError(409, 'Vrsta dokumenta s tim nazivom već postoji', 'type_name_taken');
@@ -42,7 +36,7 @@ export class DocumentTypesService {
       });
       return created;
     } catch (err) {
-      if (pgCode(err) === '23505') throw nameTaken();
+      if (isUniqueViolation(err)) throw nameTaken();
       throw err;
     }
   }
@@ -64,7 +58,7 @@ export class DocumentTypesService {
       });
       return updated;
     } catch (err) {
-      if (pgCode(err) === '23505') throw nameTaken();
+      if (isUniqueViolation(err)) throw nameTaken();
       throw err;
     }
   }
@@ -77,7 +71,7 @@ export class DocumentTypesService {
         .returning();
       if (deleted.length === 0) throw notFound('Vrsta dokumenta nije pronađena');
     } catch (err) {
-      if (pgCode(err) === '23503') {
+      if (isReferenceViolation(err)) {
         throw new HttpError(409, 'Vrsta se koristi u postojećim dokumentima', 'type_in_use');
       }
       throw err;

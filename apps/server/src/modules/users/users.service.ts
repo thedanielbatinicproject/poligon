@@ -29,25 +29,13 @@ import type {
 } from '@poligon/shared';
 import { adminCreateUserRequestSchema } from '@poligon/shared';
 import type { Database } from '../../db/client.js';
+import { isReferenceViolation, isUniqueViolation } from '../../db/errors.js';
 import { localCredentials, oauthAccounts, sessions, users } from '../../db/schema.js';
 import { HttpError, badRequest, notFound } from '../../http/errors.js';
 import type { AuditService } from '../audit/audit.service.js';
 import type { AuthService } from '../auth/auth.service.js';
 import type { PgSessionStore } from '../auth/session-store.js';
 import { canSeeEmails, publicUserColumns, toPublicUser } from './public-user.js';
-
-/** Postgres error codes we translate into client errors. */
-const UNIQUE_VIOLATION = '23505';
-const FOREIGN_KEY_VIOLATION = '23503';
-
-function pgCode(err: unknown): string | undefined {
-  // Drizzle wraps driver errors; the pg error is the cause.
-  const candidates = [err, (err as { cause?: unknown })?.cause];
-  for (const c of candidates) {
-    if (c && typeof c === 'object' && 'code' in c && typeof c.code === 'string') return c.code;
-  }
-  return undefined;
-}
 
 const emailTaken = () =>
   new HttpError(409, 'Korisnik s tom email adresom već postoji', 'email_taken');
@@ -202,7 +190,7 @@ export class UsersService {
         })
         .returning();
     } catch (err) {
-      if (pgCode(err) === UNIQUE_VIOLATION) throw emailTaken();
+      if (isUniqueViolation(err)) throw emailTaken();
       throw err;
     }
     if (!created) throw new Error('User insert returned no row');
@@ -262,7 +250,7 @@ export class UsersService {
       try {
         await this.db.update(users).set(values).where(eq(users.id, id));
       } catch (err) {
-        if (pgCode(err) === UNIQUE_VIOLATION) throw emailTaken();
+        if (isUniqueViolation(err)) throw emailTaken();
         throw err;
       }
     }
@@ -311,7 +299,7 @@ export class UsersService {
     try {
       await this.db.delete(users).where(eq(users.id, id));
     } catch (err) {
-      if (pgCode(err) === FOREIGN_KEY_VIOLATION) {
+      if (isReferenceViolation(err)) {
         throw new HttpError(
           409,
           'Korisnik je autor dokumenata ili zadataka; umjesto brisanja onemogućite račun',
