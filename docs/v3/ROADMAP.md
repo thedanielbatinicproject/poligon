@@ -1,0 +1,188 @@
+# Poligon v3: plan rehaula
+
+> Živi dokument. Ažurira se nakon svakog završenog koraka.
+> Repozitorij je **javan**: ovdje nikad ne upisivati lozinke, tajne, IP adrese ni interne putanje s VPS-a.
+
+---
+
+## ▶ Trenutno stanje
+
+| | |
+|---|---|
+| **Grana** | `v3` (nastala iz `scalable-branch`) |
+| **Faza** | 0: priprema |
+| **Zadnje napravljeno** | Analiza postojećeg koda, plan napisan |
+| **Sljedeći korak** | 0.2: prikupiti podatke o VPS-u (naredbe u dodatku A), zatim 0.3: postaviti monorepo |
+| **Blokirano na** | Odgovorima s VPS-a (TeX Live postavke, Postgres verzija, proxy, process manager) |
+
+---
+
+## Cilj
+
+Poligon treba postati ozbiljna platforma za akademske LaTeX dokumente, u smjeru Overleafa, ali s ugrađenim
+akademskim tijekom rada (mentor, ocjenjivanje, zadaci, AAI@EduHr). Vizualni identitet (boje, logo, svijetla i tamna tema,
+opći raspored) **ostaje**. Kod iznutra se gradi ispočetka, po fazama.
+
+## Odluke
+
+| # | Odluka | Razlog |
+|---|---|---|
+| D1 | Postupan rehaul: novi kod u novoj strukturi, modul po modul se prenosi iz starog | Stari kod ostaje kao referenca dok se svaki dio ne zamijeni |
+| D2 | **PostgreSQL** (nova baza i novi korisnik na postojećem VPS-u) umjesto MySQL/MariaDB | Već radi na VPS-u; bolji za buduću pretragu (full-text), JSONB, transakcije |
+| D3 | **Jedan Node servis** poslužuje API, frontend (statički build), Yjs WebSocket i Socket.IO, sve na jednom originu | Nema CORS-a, kolačići rade jednostavno, jedna sesija za sve, jedan proces za deploy |
+| D4 | Frontend se piše ispočetka (React + TS strict), a izgled se čuva kroz izvučene dizajn tokene | Postojeći frontend je nestabilan, a CSS raspršen |
+| D5 | Bez Dockera ako ga VPS nema; LaTeX se izolira na razini procesa (vidi fazu 5) | Prilagodba postojećem VPS-u |
+| D6 | Commitovi bez automatske atribucije alata | Želja vlasnika |
+
+## Ciljana arhitektura
+
+```
+poligon/
+├─ apps/
+│  ├─ server/          Express 5 + TypeScript (strict)
+│  │  ├─ src/config/       validacija env varijabli (zod), jedan izvor konfiguracije
+│  │  ├─ src/db/           Drizzle ORM shema + migracije (PostgreSQL)
+│  │  ├─ src/modules/      auth, users, documents, files, tasks, chat, admin, playground, render
+│  │  │                    svaki modul: routes → service → repository, + zod sheme za ulaz
+│  │  ├─ src/realtime/     Yjs WS (/yjs) i Socket.IO, oba s provjerom sesije i dozvola
+│  │  ├─ src/render/       red za kompajliranje + izolirani LaTeX proces
+│  │  └─ src/http/         error handler, rate limit, helmet, logiranje (pino), statički SPA
+│  └─ web/             React + Vite + TypeScript (strict)
+│     ├─ src/design/       tokeni (boje, razmaci, tipografija) izvučeni iz postojećeg CSS-a
+│     ├─ src/ui/           primitivne komponente: Button, Modal, Dialog, Table, Toast, Picker...
+│     ├─ src/features/     documents, editor, tasks, chat, mentor, admin, profile, playground
+│     └─ src/api/          tipizirani klijent + TanStack Query
+├─ packages/
+│  └─ shared/          zajednički tipovi i zod sheme (API ugovor server ↔ web)
+├─ scripts/            migracija MySQL → Postgres, deploy
+└─ docs/
+```
+
+**Ključne tehnologije:**
+- **Baza:** PostgreSQL + Drizzle (migracije u gitu).
+- **Sesije:** sesije u Postgresu, kolačić `httpOnly`, `secure`, `sameSite=lax`, rok trajanja 14 dana s produljenjem pri korištenju.
+- **Prijava:** `@node-saml/passport-saml` (stari `passport-saml` je deprecated) i lokalni računi (bcrypt; postojeći hashevi ostaju valjani).
+- **Realtime:** Yjs s perzistencijom u Postgres (umjesto LevelDB + MySQL), Socket.IO za chat i obavijesti.
+- **Kvaliteta:** Vitest + Supertest za backend, Playwright za e2e, ESLint + Prettier, GitHub Actions CI.
+
+---
+
+## Faze
+
+Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
+
+### Faza 0: priprema
+- [x] 0.1 Analiza postojećeg koda i GitHub issuea, ovaj plan
+- [ ] 0.2 Podaci o VPS-u (dodatak A): OS, Node, Postgres, TeX Live, proxy, process manager
+- [ ] 0.3 Monorepo (npm workspaces): `apps/server`, `apps/web`, `packages/shared`; stari kod se premješta u `legacy/` kao referenca
+- [ ] 0.4 Alati: TS strict, ESLint, Prettier, Vitest, `.editorconfig`, `.env.example`
+- [ ] 0.5 GitHub Actions: typecheck, lint, test, build na svaki push i PR
+- [ ] 0.6 Čišćenje repoa: maknuti `backend/uploads/` iz gita (korisnički podaci) i srediti `.gitignore`
+
+### Faza 1: temelj servera
+- [ ] 1.1 Konfiguracija: zod validacija env varijabli; server se ne pokreće bez `SESSION_SECRET` i ostalih obaveznih vrijednosti
+- [ ] 1.2 HTTP sloj: helmet (CSP), rate limit (prijava, registracija, kompajliranje), centralni error handler, pino logovi, `trust proxy` ispravno postavljen
+- [ ] 1.3 Postgres shema u Drizzleu, preslikana iz `backend/db/schema.sql` i očišćena (FK, indeksi, `timestamptz`, enumi)
+- [ ] 1.4 Sesije u Postgresu, sigurne postavke kolačića
+- [ ] 1.5 Auth modul: lokalna prijava i registracija, promjena lozinke, reset lozinke putem maila, SAML AAI@EduHr, odjava
+- [ ] 1.6 Autorizacija: jedan sloj dozvola (`can(user, action, resource)`) umjesto provjera razbacanih po rutama; testovi za svaku ulogu
+- [ ] 1.7 Statičko posluživanje SPA builda iz istog procesa (s fallbackom na `index.html`)
+
+### Faza 2: domenski moduli (prijenos iz starog backenda)
+- [ ] 2.1 Users: profil, smanjeni javni podaci o mentorima i adminima (**#5**), admin CRUD, masovna promjena uloga
+- [ ] 2.2 Documents: CRUD, uređivači i uloge, status i workflow povijest, ocjenjivanje, vrste dokumenata, audit log
+- [ ] 2.3 Verzije dokumenata: snapshot pri renderiranju, preuzimanje, (kasnije) diff
+- [ ] 2.4 Files: upload slika i dokumenata (provjera tipa i veličine, nasumični nazivi na disku), posluživanje **samo** kroz provjeru dozvola
+- [ ] 2.5 Tasks: CRUD, po dokumentu i po korisniku, kalendar
+- [ ] 2.6 Chat i poruke: razgovori, partneri, brisanje
+- [ ] 2.7 Admin: sesije (pregled i opoziv), statistike, stanje diska, status render servisa
+- [ ] 2.8 Playground: kompajliranje za goste s limitom (rate limit po IP-u i sesiji)
+- [ ] 2.9 Javni `/latex-content/:token` endpoint: ukloniti ili ograničiti (kratki rok, jednokratni token); vanjski renderer isključen po defaultu
+
+### Faza 3: realtime
+- [ ] 3.1 Yjs WebSocket na `/yjs/:documentId` unutar glavnog servisa; pri spajanju provjera sesije i prava na dokument (čitanje ili pisanje)
+- [ ] 3.2 Perzistencija Yjs stanja u Postgres (inkrementalni updateovi + povremeno sažimanje); `latex_content` se sinkronizira iz Yjs stanja
+- [ ] 3.3 Awareness: pravo ime i boja korisnika na kursoru
+- [ ] 3.4 Socket.IO (chat, obavijesti, status rendera) s istom sesijom; sobe po korisniku i po dokumentu
+- [ ] 3.5 Ugasiti zasebni `socket/` servis
+
+### Faza 4: frontend ispočetka (izgled ostaje)
+- [ ] 4.1 Izvući dizajn tokene iz `styles.css`, `admin.css`, `home.css` i `tasks.css` (boje, teme, radijusi, sjene, tipografija); bez promjene izgleda
+- [ ] 4.2 UI primitivi: Button, Input, Select, Modal/Dialog (pristupačni, fokus, Esc), Toast, Tooltip, Table, Tabs, ConfirmDialog
+- [ ] 4.3 Layout: Header, Footer, navigacija po ulogama, tema (svijetla/tamna)
+- [ ] 4.4 Jedan zajednički **DocumentPicker** i **UserPicker** za cijelu aplikaciju (**#4**)
+- [ ] 4.5 Stranice: Home, Documents, Editor (CodeMirror + Yjs + PDF pregled), Tasks, Mentor, Admin, Profile, Playground, 404
+- [ ] 4.6 Playground sadržaj preživljava osvježavanje: IndexedDB ili localStorage, **ne** kolačić, jer kolačić ima limit od 4 KB (**#2**)
+- [ ] 4.7 Promjena lozinke vidljiva samo lokalnim računima (**#7**)
+- [ ] 4.8 Chat widget: ne izlazi izvan ekrana, čitljivija pozadina (**#3**)
+- [ ] 4.9 Admin alati ispravno centrirani u overlayu, popravljen modal za novi zadatak (**#3**)
+- [ ] 4.10 LaTeX autocomplete: podaci o paketima učitani lijeno i keširani, bez dupliciranja prijedloga (nastavak **#6**)
+- [ ] 4.11 Stanja učitavanja, prazna stanja i greške ujednačeni na svim stranicama
+
+### Faza 5: LaTeX render servis
+- [ ] 5.1 Red za kompajliranje (pg-boss na Postgresu ili interni red s ograničenim paralelizmom); status se šalje preko Socket.IO
+- [ ] 5.2 Izolacija: `-no-shell-escape`, `openin_any=p`, `openout_any=p`, zaseban radni direktorij, vremensko ograničenje, limit memorije i CPU-a (systemd-run / prlimit / bubblewrap, ovisno o VPS-u)
+- [ ] 5.3 `latexmk` (više prolaza, bibliografija), čitljivo parsiran log s greškama i poveznicama na linije u editoru
+- [ ] 5.4 Keširanje: isti sadržaj daje isti PDF bez ponovnog kompajliranja
+
+### Faza 6: migracija podataka i prelazak u produkciju
+- [ ] 6.1 Skripta MySQL → Postgres (korisnici, dokumenti, verzije, zadaci, poruke, audit log); provjera na kopiji baze
+- [ ] 6.2 Migracija datoteka u novu strukturu uploadova
+- [ ] 6.3 Deploy: build skripta, systemd/pm2 servis, konfiguracija reverse proxyja (WebSocket upgrade), `.env.example`
+- [ ] 6.4 Probni rad na poddomeni (npr. staging), zatim prelazak s v2 na v3 i plan povratka ako nešto pukne
+- [ ] 6.5 Ažurirati `docs/` (API, arhitektura, deploy)
+
+### Faza 7: Poligon+ (u smjeru Overleafa, nakon stabilnog v3)
+- [ ] Projekti s više datoteka (stablo datoteka, `\input`/`\include`, slike, `.bib`)
+- [ ] PDF pregled s pdf.js + SyncTeX (klik na PDF skoči na izvor i obrnuto)
+- [ ] Komentari na tekst i mentorski review (prijedlozi izmjena, praćenje promjena)
+- [ ] Povijest verzija s diffom i vraćanjem
+- [ ] Predlošci po fakultetu i vrsti rada (završni, diplomski, seminar)
+- [ ] Provjera pravopisa (hrvatski i engleski), brojač riječi
+- [ ] Upravljanje literaturom (BibTeX, uvoz preko DOI-ja)
+- [ ] Izvoz (PDF, ZIP izvora), opcionalna Git sinkronizacija
+- [ ] Obavijesti mailom (rokovi zadataka, promjena statusa, nova ocjena)
+
+---
+
+## Sigurnosni nalazi u v2 (što v3 mora riješiti)
+
+| Problem | Gdje u v2 | Rješava |
+|---|---|---|
+| Yjs socket bez autentikacije: bilo tko može čitati i pisati tuđi dokument | `socket/index.js` | 3.1 |
+| Statički `/api/uploads/:id/temp` registriran prije rute s provjerom: PDF-ovi dostupni bez prijave | `backend/src/index.ts:65` | 2.4 |
+| Ugrađena rezervna tajna sesije, kolačić bez `secure`, sesija traje 5 godina | `backend/src/index.ts:94` | 1.1, 1.4 |
+| LaTeX bez eksplicitne izolacije (čitanje datoteka sa servera, shell escape) | `backend/src/render/localRenderer.ts` | 5.2 |
+| IP adresa iz `x-forwarded-for` bez provjere | `backend/src/index.ts` | 1.2 |
+| Javni endpoint s LaTeX sadržajem za vanjski renderer | `/latex-content/:token` | 2.9 |
+| Korisnički upload commitan u git | `backend/uploads/6/` | 0.6 |
+| Nema rate limita na prijavi, registraciji i kompajliranju | sve rute | 1.2 |
+
+## GitHub issues
+
+| Issue | Opis | Rješava |
+|---|---|---|
+| #2 | Playground ne preživi osvježavanje | 4.6 |
+| #3 | CSS problemi (zadaci, chat, admin overlay) | 4.8, 4.9 |
+| #4 | Nekonzistentni selektori dokumenata | 4.4 |
+| #5 | API za podatke o korisnicima vraća grešku umjesto smanjenih podataka | 2.1 |
+| #7 | Promjena lozinke vidljiva i ne-lokalnim korisnicima | 4.7 |
+
+## Otvorena pitanja
+
+- Hitne zakrpe za produkciju (v2) dok v3 nije gotov: treba li ih raditi zasebno na `scalable-branch`?
+- Staging okruženje na VPS-u: poddomena za probni rad v3?
+- Treba li u v3 zadržati vanjski renderer (latexonline.cc) ili ga potpuno ukloniti?
+
+---
+
+## Dodatak A: što treba saznati o VPS-u
+
+Rezultati se **ne upisuju ovdje** (javni repo), nego se šalju u razgovoru; ovdje se zapisuje samo sažetak
+bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, TeX Live 2024").
+
+## Dnevnik
+
+| Datum | Što je napravljeno |
+|---|---|
+| 2026-12-17 | Analiza v2 koda i issuea, plan v3, grana `v3` |
