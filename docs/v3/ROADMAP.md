@@ -222,5 +222,5 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-17 | Hitna zakrpa na produkciji: TeX `openin_any=p`; pronađen Postgres na hostu |
 | 2026-12-17 | Faza 0: monorepo, kostur servera (config, helmet, pino, SPA, health, testovi) i weba, ESLint/Prettier, CI |
 | 2026-12-17 | Faza 1: Drizzle shema i migracije, sesije u Postgresu, auth modul (lokalno + SAML), rate limit, CSRF provjera, 41 test na pravoj bazi; CI dobio Postgres 18 |
-| 2026-12-17 | Faza 2.1 i 2.2: Users i Documents moduli, pravila dozvola u shared paketu, 97 testova |
 | 2026-12-17 | AAI@EduHr zamijenjen Google prijavom (OIDC + PKCE); tablica `oauth_accounts`; init migracija regenerirana (još nije bila u produkciji); 44 testa |
+| 2026-12-17 | Faza 2.1 i 2.2: Users i Documents moduli, pravila dozvola u shared paketu, 97 testova |
