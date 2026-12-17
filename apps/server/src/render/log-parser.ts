@@ -98,5 +98,9 @@ export function parseTexLog(log: string): Diagnostic[] {
 export function summarizeFailure(diagnostics: Diagnostic[], fallback: string): string {
   const first = diagnostics.find((d) => d.severity === 'error');
   if (!first) return fallback;
-  return first.line !== null ? `${first.message} (linija ${first.line})` : first.message;
+  if (first.line === null) return first.message;
+  // A line number alone would point into the document; errors inside a package name the file.
+  return first.file === null
+    ? `${first.message} (linija ${first.line})`
+    : `${first.message} (${first.file}:${first.line})`;
 }

@@ -72,6 +72,21 @@ export class DocumentsService {
     private readonly events: EventBus,
   ) {}
 
+  /**
+   * The live editor keeps the text in memory and writes it to the table with a short delay.
+   * Anything that reads latex_content to act on it (compile, save a version) flushes first, so
+   * the last keystrokes are never left out.
+   */
+  private liveContentFlusher: (documentId: number) => Promise<void> = async () => {};
+
+  setLiveContentFlusher(flush: (documentId: number) => Promise<void>): void {
+    this.liveContentFlusher = flush;
+  }
+
+  async flushLiveContent(documentId: number): Promise<void> {
+    await this.liveContentFlusher(documentId);
+  }
+
   /* ------------------------------------------------------------- access */
 
   /**

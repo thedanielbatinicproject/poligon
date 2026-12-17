@@ -1,0 +1,103 @@
+/*
+ * Design tokens, carried over from the v2 stylesheet (styles.css) so the look stays the same:
+ * light "aurora green" and dark "aurora navy/purple" themes.
+ */
+:root {
+  color-scheme: light;
+  --bg: #fbfff8;
+  --panel: #ffffff;
+  --text: #03322b;
+  --muted: #5b766a;
+  --divider: rgba(0, 0, 0, 0.06);
+  --primary: #009875;
+  --accent: #1c9022;
+  --accent-rgb: 143, 247, 207;
+  --heading-1: #012f28;
+  --heading-2: #05443a;
+  --heading-3: #066a50;
+  --link: var(--primary);
+  --border: rgba(2, 40, 34, 0.08);
+  --border-strong: rgba(2, 40, 34, 0.16);
+  --glass: rgba(255, 255, 255, 0.75);
+  --glass-border: rgba(2, 40, 34, 0.06);
+  --radius: 14px;
+  --radius-sm: 8px;
+  --shadow: 0 10px 30px rgba(2, 6, 23, 0.06);
+  --card-bg: #ffffff;
+  --card-border: rgba(2, 40, 34, 0.06);
+  --code-bg: #eefcf4;
+  --msg-sent-bg: rgba(0, 0, 0, 0.06);
+  --msg-recv-bg: linear-gradient(90deg, var(--bg), var(--panel));
+  --msg-recv-border: rgba(var(--accent-rgb), 0.14);
+  --success: #007f59;
+  --warning: #b86e00;
+  --danger: #d64545;
+  --success-rgb: 0, 127, 89;
+  --warning-rgb: 255, 184, 77;
+  --danger-rgb: 214, 69, 69;
+  --input-bg: rgba(255, 255, 255, 0.9);
+  --current-day-bg: rgba(0, 156, 117, 0.12);
+  --selection: #ffe066bc;
+  --overlay: rgba(0, 0, 0, 0.35);
+  --font-sans:
+    'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-mono: ui-monospace, 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+  --theme-transition: 220ms;
+
+  /* CodeMirror syntax colours (aurora) */
+  --cm-keyword: #1c9022;
+  --cm-operator: #009875;
+  --cm-variable: #066a50;
+  --cm-function: #2bb673;
+  --cm-string: #0e7c6b;
+  --cm-number: #3db7dd;
+  --cm-comment: #5b766a;
+  --cm-bracket: #3b8fbf;
+  --cm-heading: #05443a;
+  --cm-invalid: #ff0000;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #031026;
+  --panel: #07162a;
+  --text: #e8f6ff;
+  --muted: #92a8b3;
+  --divider: rgba(255, 255, 255, 0.2);
+  --primary: #6ec8ff;
+  --accent: #b78bff;
+  --accent-rgb: 183, 139, 255;
+  --heading-1: #e8f6ff;
+  --heading-2: #d7eeff;
+  --heading-3: #bcdcff;
+  --border: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --glass: rgba(8, 14, 24, 0.55);
+  --glass-border: rgba(255, 255, 255, 0.04);
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  --card-bg: #071426;
+  --card-border: rgba(255, 255, 255, 0.03);
+  --code-bg: #031826;
+  --msg-sent-bg: rgba(255, 255, 255, 0.04);
+  --msg-recv-border: rgba(var(--accent-rgb), 0.18);
+  --success: #32d6a4;
+  --warning: #ffb86b;
+  --danger: #ff6b88;
+  --success-rgb: 50, 214, 164;
+  --danger-rgb: 255, 107, 136;
+  --input-bg: rgba(7, 20, 42, 0.9);
+  --current-day-bg: rgba(72, 102, 182, 0.415);
+  --selection: #fde28fc0;
+  --overlay: rgba(0, 0, 0, 0.55);
+
+  --cm-keyword: #b78bff;
+  --cm-operator: #6ec8ff;
+  --cm-variable: #bcdcff;
+  --cm-function: #32d6a4;
+  --cm-string: #6ec8ff;
+  --cm-number: #ffb86b;
+  --cm-comment: #92a8b3;
+  --cm-bracket: #ff6b88;
+  --cm-heading: #d7eeff;
+  --cm-invalid: #ff0033;
+}

@@ -200,6 +200,25 @@ describe('live editing (Yjs)', () => {
     b.destroy();
   });
 
+  it('a version saved right after typing includes the last keystrokes', async () => {
+    const s = await setup();
+    const a = editor(s.id, s.mentor.cookie);
+    await a.synced();
+    a.text.insert(a.text.length, ' Zadnje.');
+    await until(async () => (await realtime.yjs.liveText(s.id)) === 'Početak. Zadnje.');
+    // Well inside the save debounce: the table still has the old text.
+    expect(await savedContent(s.id)).toBe('Početak.');
+    const res = await s.mentor.agent
+      .post(`/api/documents/${s.id}/versions`)
+      .send({ label: 'odmah' })
+      .expect(201);
+    const version = await s.mentor.agent
+      .get(`/api/documents/${s.id}/versions/${res.body.version.id}`)
+      .expect(200);
+    expect(version.body.version.latexSnapshot).toBe('Početak. Zadnje.');
+    a.destroy();
+  });
+
   it('closes connections when access is taken away or becomes read-only', async () => {
     const s = await setup();
     const student = editor(s.id, s.student.cookie);

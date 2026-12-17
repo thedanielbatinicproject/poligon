@@ -19,5 +19,6 @@ export default defineConfig({
       '/yjs': { target: backend, ws: true },
     },
   },
-  build: { outDir: 'dist', sourcemap: true },
+  // The LaTeX completion data (~1.3 MB, 200 KB gzipped) is its own lazily loaded chunk.
+  build: { outDir: 'dist', sourcemap: true, chunkSizeWarningLimit: 1400 },
 });

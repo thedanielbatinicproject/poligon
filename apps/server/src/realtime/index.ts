@@ -35,6 +35,7 @@ export function attachRealtime(server: HttpServer, deps: RealtimeDeps) {
     events: deps.events,
     logger: deps.logger,
   });
+  deps.documents.setLiveContentFlusher((documentId) => yjs.flushContent(documentId));
   // Socket.IO installs its own upgrade listener for /socket.io; /yjs is handled here first.
   server.on('upgrade', (req, socket, head) => {
     if (yjs.handleUpgrade(req, socket, head)) return;
@@ -50,6 +51,7 @@ export function attachRealtime(server: HttpServer, deps: RealtimeDeps) {
     yjs,
     notifications,
     async close() {
+      deps.documents.setLiveContentFlusher(async () => {});
       await notifications.close();
       await yjs.close();
     },

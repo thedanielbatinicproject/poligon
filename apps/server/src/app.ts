@@ -130,7 +130,18 @@ export function createApp({
   });
 
   app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
-  app.use(helmet());
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          // PDFs are fetched and shown from blob: URLs; Google profile pictures are remote.
+          'frame-src': ["'self'", 'blob:'],
+          'img-src': ["'self'", 'data:', 'blob:', 'https://*.googleusercontent.com'],
+          'worker-src': ["'self'", 'blob:'],
+        },
+      },
+    }),
+  );
 
   const api = express.Router();
   api.use(limits.api);

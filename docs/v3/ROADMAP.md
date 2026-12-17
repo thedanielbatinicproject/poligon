@@ -10,9 +10,9 @@
 | | |
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
-| **Faza** | 4: frontend |
-| **Zadnje napravljeno** | Faza 3: Yjs (vlastiti y-websocket server s provjerom sesije i prava, pohrana u Postgres, sažimanje) i Socket.IO (poruke, render status, promjene prava); 176 testova |
-| **Sljedeći korak** | Faza 4: frontend ispočetka |
+| **Faza** | 6: migracija i deploy |
+| **Zadnje napravljeno** | Faza 4: novi frontend (React 19, react-router, TanStack Query, CodeMirror 6 + Yjs, Socket.IO), isti izgled; prolaz kroz cijelu aplikaciju u pregledniku; 182 testa |
+| **Sljedeći korak** | Faza 6.1: skripta MySQL → Postgres; zatim 6.2 i deploy skripte (6.3, 6.3a) |
 | **Blokirano na** | Ništa |
 
 ---
@@ -126,17 +126,18 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 - [ ] 3.5 Ugasiti zasebni `socket/` servis (na VPS-u, pri prelasku na v3)
 
 ### Faza 4: frontend ispočetka (izgled ostaje)
-- [ ] 4.1 Izvući dizajn tokene iz `styles.css`, `admin.css`, `home.css` i `tasks.css` (boje, teme, radijusi, sjene, tipografija); bez promjene izgleda
-- [ ] 4.2 UI primitivi: Button, Input, Select, Modal/Dialog (pristupačni, fokus, Esc), Toast, Tooltip, Table, Tabs, ConfirmDialog
-- [ ] 4.3 Layout: Header, Footer, navigacija po ulogama, tema (svijetla/tamna)
-- [ ] 4.4 Jedan zajednički **DocumentPicker** i **UserPicker** za cijelu aplikaciju (**#4**)
-- [ ] 4.5 Stranice: Home, Documents, Editor (CodeMirror + Yjs + PDF pregled), Tasks, Mentor, Admin, Profile, Playground, 404
-- [ ] 4.6 Playground sadržaj preživljava osvježavanje: IndexedDB ili localStorage, **ne** kolačić, jer kolačić ima limit od 4 KB (**#2**)
-- [ ] 4.7 Promjena lozinke vidljiva samo lokalnim računima (**#7**)
-- [ ] 4.8 Chat widget: ne izlazi izvan ekrana, čitljivija pozadina (**#3**)
-- [ ] 4.9 Admin alati ispravno centrirani u overlayu, popravljen modal za novi zadatak (**#3**)
-- [ ] 4.10 LaTeX autocomplete: podaci o paketima učitani lijeno i keširani, bez dupliciranja prijedloga (nastavak **#6**)
-- [ ] 4.11 Stanja učitavanja, prazna stanja i greške ujednačeni na svim stranicama
+- [x] 4.1 Dizajn tokeni iz v2 stilova (`tokens.css`): svijetla i tamna tema, boje sintakse; tema se primjenjuje prije prvog crtanja (`theme-init.js`, bez treptanja)
+- [x] 4.2 UI primitivi: Button, polja forme, Modal na `<dialog>` (fokus, Esc, uvijek centriran), `useConfirm`, Toast, Tabs, Avatar, stanja učitavanja/prazno/greška
+- [x] 4.3 Layout: Header (navigacija po ulogama, tema, jezik HR/EN, korisnički izbornik), Footer, zaštićene rute (`RequireUser`, `GuestOnly`), lijeno učitavanje stranica
+- [x] 4.4 Jedan **UserPicker** (combobox, tipkovnica, debounce) za članove, poruke i zadatke (**#4**); DocumentPicker nije potreban jer se dokument bira iz popisa ili radnog prostora
+- [x] 4.5 Stranice: Home, prijava/registracija/zaboravljena lozinka/postavljanje lozinke (Google gumb), Dokumenti (filtri u URL-u, straničenje), radni prostor dokumenta (editor + PDF + datoteke + verzije + zadaci + detalji: članovi, tijek rada, ocjena, povijest, zapis aktivnosti, brisanje), Zadaci (popis i mjesečni kalendar), Profil, Admin, 404; `/mentor` preusmjerava na dokumente
+- [x] 4.6 Playground tekst i pogon spremljeni u `localStorage` (**#2**)
+- [x] 4.7 Promjena lozinke samo za račune s lozinkom; Google računi dobiju objašnjenje (**#7**)
+- [x] 4.8 Chat: fiksni kut, fiksna veličina, neprozirna pozadina, nepročitane poruke, potvrda čitanja, brisanje i čišćenje razgovora, starije poruke pri skrolanju (**#3**)
+- [x] 4.9 Admin: pregled (statistike, sustav, LaTeX), korisnici (filtri, skupna promjena uloge, uređivanje, sesije, poveznica za lozinku), vrste dokumenata, zapis aktivnosti, sesije; modal za zadatak prepravljen (**#3**)
+- [x] 4.10 LaTeX autocomplete: podaci (LaTeX Workshop, MIT) u jednom lijenom chunku, naredbe prema `\usepackage` u dokumentu, okruženja s automatskim `\end`, `\ref` na labele, `\cite` na ključeve, imena datoteka; bez duplikata (**#6**)
+- [x] 4.11 Stanja učitavanja, prazna stanja i greške ujednačeni (`QueryView`)
+- Usput: kompajliranje i spremanje verzije prvo zapišu živi Yjs tekst u bazu (inače bi zadnje izmjene, mlađe od 1,5 s, nedostajale); CSP dopušta `blob:` okvire (PDF) i Google slike profila; editor se pokreće sa sadržajem dijeljenog teksta (inače bi se udaljene izmjene primijenile na krive pozicije)
 
 ### Faza 5: LaTeX render servis
 - [x] 5.1 Interni red s ograničenim paralelizmom (`RENDER_CONCURRENCY`) i spajanjem zahtjeva po dokumentu (najviše jedan koji radi i jedan koji čeka); status ide na `EventBus` (`render.updated`), Socket.IO ga prosljeđuje u fazi 3
@@ -240,3 +241,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-17 | Faza 5 (prije 2.8, jer playground ovisi o njoj): render servis, sandbox testovi s pravim TeX-om, TeX u CI-ju |
 | 2026-12-17 | Faza 2.8 i 2.9: playground s dnevnim limitom; faza 2 zatvorena |
 | 2026-12-17 | Faza 3: realtime u glavnom servisu (Yjs + Socket.IO), testovi s pravim y-websocket i socket.io klijentima |
+| 2026-12-17 | Faza 4: novi frontend; ispravljeno: flush Yjs teksta prije rendera/verzije, početni sadržaj editora, sažetak greške iz tuđeg paketa; 182 testa |

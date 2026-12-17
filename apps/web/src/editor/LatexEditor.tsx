@@ -1,0 +1,190 @@
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import {
+  autocompletion,
+  closeBrackets,
+  closeBracketsKeymap,
+  completionKeymap,
+} from '@codemirror/autocomplete';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { bracketMatching, foldGutter, indentOnInput, StreamLanguage } from '@codemirror/language';
+import { stexMath } from '@codemirror/legacy-modes/mode/stex';
+import { lintGutter, setDiagnostics, type Diagnostic as CmDiagnostic } from '@codemirror/lint';
+import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
+import {
+  crosshairCursor,
+  drawSelection,
+  dropCursor,
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  highlightSpecialChars,
+  keymap,
+  lineNumbers,
+  rectangularSelection,
+} from '@codemirror/view';
+import type { Diagnostic } from '@poligon/shared';
+import { latexCompletionSource } from './completions';
+import { poligonHighlight, poligonTheme } from './theme';
+
+export type EditorHandle = { view: EditorView };
+
+type Props = {
+  /**
+   * Starting text. With `collab` it must be the shared text's current value: yCollab only
+   * syncs changes from here on, so an editor started empty would apply them at wrong offsets.
+   */
+  initialText?: string;
+  /** Extra extensions, e.g. yCollab for a shared document. */
+  collab?: Extension;
+  readOnly?: boolean;
+  diagnostics?: Diagnostic[];
+  /** Names of uploaded files, for \includegraphics completion. */
+  files?: string[];
+  onChange?: (text: string) => void;
+  onCompile?: () => void;
+  onReady?: (handle: EditorHandle | null) => void;
+  label: string;
+};
+
+/** Diagnostics from the TeX log, placed on the line TeX named (main file only). */
+export function toCmDiagnostics(state: EditorState, diagnostics: Diagnostic[]): CmDiagnostic[] {
+  const out: CmDiagnostic[] = [];
+  for (const d of diagnostics) {
+    if (!d.line || d.line > state.doc.lines) continue;
+    if (d.file && !/(^|\/)(poligon-root|main|playground)\.tex$/.test(d.file)) continue;
+    const line = state.doc.line(d.line);
+    out.push({
+      from: line.from,
+      to: line.to,
+      severity: d.severity,
+      message: d.message,
+      source: 'LaTeX',
+    });
+  }
+  return out;
+}
+
+export function LatexEditor({
+  initialText = '',
+  collab,
+  readOnly = false,
+  diagnostics,
+  files,
+  onChange,
+  onCompile,
+  onReady,
+  label,
+}: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const readOnlyCompartment = useRef(new Compartment());
+  // Latest callbacks without rebuilding the editor.
+  const callbacks = useRef({ onChange, onCompile, files });
+  useLayoutEffect(() => {
+    callbacks.current = { onChange, onCompile, files };
+  });
+
+  useEffect(() => {
+    const extensions: Extension[] = [
+      lineNumbers(),
+      highlightActiveLineGutter(),
+      highlightSpecialChars(),
+      foldGutter(),
+      drawSelection(),
+      dropCursor(),
+      EditorState.allowMultipleSelections.of(true),
+      indentOnInput(),
+      bracketMatching(),
+      closeBrackets(),
+      rectangularSelection(),
+      crosshairCursor(),
+      highlightActiveLine(),
+      highlightSelectionMatches(),
+      search({ top: true }),
+      lintGutter(),
+      EditorView.lineWrapping,
+      StreamLanguage.define(stexMath),
+      poligonTheme,
+      poligonHighlight,
+      autocompletion({
+        override: [latexCompletionSource({ files: () => callbacks.current.files ?? [] })],
+        icons: false,
+      }),
+      keymap.of([
+        {
+          key: 'Mod-s',
+          preventDefault: true,
+          run: () => {
+            callbacks.current.onCompile?.();
+            return true;
+          },
+        },
+        {
+          key: 'Mod-Enter',
+          run: () => {
+            callbacks.current.onCompile?.();
+            return true;
+          },
+        },
+        ...closeBracketsKeymap,
+        ...defaultKeymap,
+        ...searchKeymap,
+        ...completionKeymap,
+        indentWithTab,
+      ]),
+      readOnlyCompartment.current.of([
+        EditorState.readOnly.of(readOnly),
+        EditorView.editable.of(!readOnly),
+      ]),
+      EditorView.contentAttributes.of({ 'aria-label': label }),
+      EditorView.updateListener.of((u) => {
+        if (u.docChanged) callbacks.current.onChange?.(u.state.doc.toString());
+      }),
+    ];
+    // Yjs brings its own undo manager; a local history would undo other people's edits.
+    if (collab) extensions.push(collab);
+    else extensions.push(history(), keymap.of(historyKeymap));
+
+    const view = new EditorView({
+      state: EditorState.create({ doc: initialText, extensions }),
+      parent: host.current!,
+    });
+    viewRef.current = view;
+    onReady?.({ view });
+    return () => {
+      onReady?.(null);
+      view.destroy();
+      viewRef.current = null;
+    };
+    // The editor is rebuilt only when the shared document changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [collab]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: readOnlyCompartment.current.reconfigure([
+        EditorState.readOnly.of(readOnly),
+        EditorView.editable.of(!readOnly),
+      ]),
+    });
+  }, [readOnly]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch(setDiagnostics(view.state, toCmDiagnostics(view.state, diagnostics ?? [])));
+  }, [diagnostics, collab]);
+
+  return <div className="editor-host" ref={host} />;
+}
+
+/** Move the cursor to a line and show it (clicking a diagnostic). */
+export function goToLine(view: EditorView, lineNumber: number) {
+  const line = view.state.doc.line(Math.min(Math.max(1, lineNumber), view.state.doc.lines));
+  view.dispatch({
+    selection: { anchor: line.from },
+    effects: EditorView.scrollIntoView(line.from, { y: 'center' }),
+  });
+  view.focus();
+}

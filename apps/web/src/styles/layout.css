@@ -1,0 +1,130 @@
+.skip-link {
+  position: absolute;
+  left: -999px;
+  top: 8px;
+  z-index: 100;
+}
+.skip-link:focus {
+  left: 8px;
+  background: var(--panel);
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+}
+
+.app__main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ------------------------------------------------------------------ header */
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--glass-border);
+  backdrop-filter: blur(12px);
+}
+.header__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 1.2rem;
+  color: var(--heading-1);
+  text-decoration: none;
+}
+.header__nav {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+}
+.nav-link {
+  padding: 7px 14px;
+  border-radius: 999px;
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 500;
+}
+.nav-link:hover {
+  background: rgba(var(--accent-rgb), 0.12);
+}
+.nav-link.active {
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(var(--accent-rgb), 0.25);
+}
+.header__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.header__burger {
+  display: none;
+}
+.theme-toggle {
+  border: 1px solid rgba(var(--accent-rgb), 0.6);
+  background: transparent;
+  color: var(--text);
+}
+.user-menu {
+  position: relative;
+}
+.user-menu__trigger {
+  gap: 8px;
+}
+.user-menu__popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 240px;
+  padding: 6px;
+}
+.user-menu__who {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--divider);
+  margin-bottom: 4px;
+}
+
+@media (max-width: 860px) {
+  .header {
+    flex-wrap: wrap;
+    padding: 8px 12px;
+  }
+  .header__burger {
+    display: inline-flex;
+    order: 3;
+  }
+  .header__actions {
+    margin-left: auto;
+  }
+  .header__nav {
+    display: none;
+    order: 4;
+    flex-basis: 100%;
+    flex-direction: column;
+  }
+  .header__nav.is-open {
+    display: flex;
+  }
+  .user-menu__name {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ footer */
+.footer {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 18px;
+  font-size: 0.85rem;
+  border-top: 1px solid var(--divider);
+}

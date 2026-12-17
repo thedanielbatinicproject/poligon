@@ -174,6 +174,7 @@ export class RenderService {
     engine?: TexEngine,
   ): Promise<DocumentRender> {
     await this.deps.documents.access(user, documentId, 'render');
+    await this.deps.documents.flushLiveContent(documentId);
     const existing = await this.row(documentId);
     const chosen = engine ?? existing?.engine ?? 'pdflatex';
     const source = (await this.loadSource(documentId))!;
@@ -367,6 +368,7 @@ export class RenderService {
   /** The current PDF, only if it matches the current text and files (for saving a version). */
   async upToDatePdf(user: CurrentUser, documentId: number): Promise<Buffer> {
     await this.deps.documents.access(user, documentId, 'create_version');
+    await this.deps.documents.flushLiveContent(documentId);
     const row = await this.row(documentId);
     const source = await this.loadSource(documentId);
     if (!row?.pdfStorageKey || !source || row.pdfSourceHash !== sourceHash(row.engine, source)) {

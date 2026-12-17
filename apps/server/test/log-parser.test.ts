@@ -39,7 +39,11 @@ describe('parseTexLog', () => {
         message: "LaTeX Error: File `nema.sty' not found. — \\usepackage{nema}",
       },
     ]);
+    // An error in another file names it; one in the document itself (file null) gives the line.
     expect(summarizeFailure(d, 'x')).toBe(
+      'Undefined control sequence. — Ovo je \\nepoznato (main.tex:5)',
+    );
+    expect(summarizeFailure([{ ...d[0]!, file: null }], 'x')).toBe(
       'Undefined control sequence. — Ovo je \\nepoznato (linija 5)',
     );
   });

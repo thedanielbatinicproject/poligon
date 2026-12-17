@@ -82,6 +82,7 @@ export class VersionsService {
     pdf?: Buffer,
   ): Promise<DocumentVersion> {
     await this.documents.access(user, documentId, 'create_version');
+    await this.documents.flushLiveContent(documentId);
     const pdfKey = pdf ? await this.storage.save(pdf, '.pdf') : null;
     try {
       const versionId = await this.db.transaction(async (tx) => {

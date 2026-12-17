@@ -483,6 +483,13 @@ export class YjsServer {
     await Promise.all(this.closing.values());
   }
 
+  /** Write an open document's text to the table now instead of after the debounce. */
+  async flushContent(documentId: number): Promise<void> {
+    const room = this.rooms.get(documentId);
+    if (!room) return;
+    await (await room).saveContent();
+  }
+
   /** For tests: the live text of an open document. */
   async liveText(documentId: number): Promise<string | null> {
     const room = this.rooms.get(documentId);

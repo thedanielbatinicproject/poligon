@@ -1,24 +1,57 @@
-import { useEffect, useState } from 'react';
-import type { HealthResponse } from '@poligon/shared';
+import { lazy } from 'react';
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
+import { AppLayout, GuestOnly, RequireUser } from './layout/AppLayout';
+import { HomePage } from './pages/HomePage';
+import { NotFoundPage } from './pages/NotFoundPage';
 
-/** Temporary v3 placeholder; replaced by the real application shell in phase 4. */
+const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/auth/RegisterPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'));
+const SetPasswordPage = lazy(() => import('./pages/auth/SetPasswordPage'));
+const PlaygroundPage = lazy(() => import('./pages/PlaygroundPage'));
+const DocumentsPage = lazy(() => import('./pages/documents/DocumentsPage'));
+const DocumentPage = lazy(() => import('./pages/documents/DocumentPage'));
+const TasksPage = lazy(() => import('./pages/tasks/TasksPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const AdminPage = lazy(() => import('./pages/admin/AdminPage'));
+
+const router = createBrowserRouter([
+  {
+    element: <AppLayout />,
+    children: [
+      { index: true, element: <HomePage /> },
+      { path: 'playground', element: <PlaygroundPage /> },
+      {
+        element: <GuestOnly />,
+        children: [
+          { path: 'login', element: <LoginPage /> },
+          { path: 'register', element: <RegisterPage /> },
+          { path: 'forgot-password', element: <ForgotPasswordPage /> },
+        ],
+      },
+      // Links from emails work whether or not someone is signed in on this browser.
+      { path: 'complete-registration', element: <SetPasswordPage mode="register" /> },
+      { path: 'reset-password', element: <SetPasswordPage mode="reset" /> },
+      {
+        element: <RequireUser />,
+        children: [
+          { path: 'documents', element: <DocumentsPage /> },
+          { path: 'documents/:id', element: <DocumentPage /> },
+          { path: 'tasks', element: <TasksPage /> },
+          { path: 'profile', element: <ProfilePage /> },
+          // v2 had a separate mentor area; its features now live in the document workspace.
+          { path: 'mentor', element: <Navigate to="/documents" replace /> },
+        ],
+      },
+      {
+        element: <RequireUser roles={['admin']} />,
+        children: [{ path: 'admin', element: <AdminPage /> }],
+      },
+      { path: '*', element: <NotFoundPage /> },
+    ],
+  },
+]);
+
 export function App() {
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((res) =>
-        res.ok ? (res.json() as Promise<HealthResponse>) : Promise.reject(res.status),
-      )
-      .then(setHealth)
-      .catch(() => setError('Server nije dostupan'));
-  }, []);
-
-  return (
-    <main style={{ fontFamily: 'system-ui, sans-serif', padding: '3rem', textAlign: 'center' }}>
-      <h1>Poligon v3</h1>
-      <p>{health ? `Server ${health.version} radi` : (error ?? 'Provjera servera…')}</p>
-    </main>
-  );
+  return <RouterProvider router={router} />;
 }
