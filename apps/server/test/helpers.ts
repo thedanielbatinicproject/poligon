@@ -1,3 +1,6 @@
+import bcrypt from 'bcrypt';
+import type { UserRole } from '@poligon/shared';
+import { documentTypes, localCredentials, users } from '../src/db/schema.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -76,4 +79,45 @@ export function tokenFromMail(text: string | undefined): string {
   const match = text?.match(/token=([A-Za-z0-9_-]+)/);
   if (!match?.[1]) throw new Error(`No token link in email:\n${text}`);
   return match[1];
+}
+
+/* ------------------------------------------------------------- fixtures */
+
+export const TEST_PASSWORD = 'test password 123';
+// Low bcrypt cost keeps tests fast; verification works with any cost.
+const TEST_HASH = bcrypt.hashSync(TEST_PASSWORD, 4);
+
+type TestContext = ReturnType<typeof setupTestApp>;
+let userCounter = 0;
+
+/** Create a verified user with a password and return them with a logged-in agent. */
+export async function createUser(
+  t: TestContext,
+  role: UserRole = 'student',
+  overrides: Partial<typeof users.$inferInsert> = {},
+) {
+  userCounter += 1;
+  const [user] = await t.db
+    .insert(users)
+    .values({
+      email: `user${userCounter}@test.hr`,
+      firstName: `Ime${userCounter}`,
+      lastName: `Prezime${userCounter}`,
+      role,
+      emailVerifiedAt: new Date(),
+      ...overrides,
+    })
+    .returning();
+  await t.db.insert(localCredentials).values({ userId: user!.id, passwordHash: TEST_HASH });
+  const agent = t.agent();
+  await agent
+    .post('/api/auth/login')
+    .send({ email: user!.email, password: TEST_PASSWORD })
+    .expect(200);
+  return { user: user!, agent };
+}
+
+export async function createDocumentType(t: TestContext, name = 'Završni rad') {
+  const [type] = await t.db.insert(documentTypes).values({ name }).returning();
+  return type!;
 }

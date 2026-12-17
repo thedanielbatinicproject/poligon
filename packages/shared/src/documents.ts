@@ -1,0 +1,142 @@
+import { z } from 'zod';
+import { paginationQuerySchema } from './common.js';
+import { languageSchema } from './roles.js';
+import { publicUserSchema } from './users.js';
+
+export const documentStatusSchema = z.enum([
+  'draft',
+  'submitted',
+  'under_review',
+  'finished',
+  'graded',
+]);
+export type DocumentStatus = z.infer<typeof documentStatusSchema>;
+
+export const memberRoleSchema = z.enum(['owner', 'mentor', 'editor', 'viewer']);
+export type MemberRole = z.infer<typeof memberRoleSchema>;
+
+/** Everything a user can do to a document. The server sends the allowed subset with each document. */
+export const documentActionSchema = z.enum([
+  'view',
+  'edit_content',
+  'edit_abstract',
+  'edit_details',
+  'manage_members',
+  'submit',
+  'change_status',
+  'grade',
+  'view_audit',
+  'delete',
+]);
+export type DocumentAction = z.infer<typeof documentActionSchema>;
+
+export const documentTypeSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  description: z.string().nullable(),
+});
+export type DocumentType = z.infer<typeof documentTypeSchema>;
+
+export const documentTypeInputSchema = z.object({
+  name: z.string().trim().min(1).max(50),
+  description: z.string().trim().max(1000).nullable().default(null),
+});
+export type DocumentTypeInput = z.input<typeof documentTypeInputSchema>;
+
+export const documentMemberSchema = z.object({
+  user: publicUserSchema,
+  role: memberRoleSchema,
+  addedAt: z.string(),
+});
+export type DocumentMember = z.infer<typeof documentMemberSchema>;
+
+/** A document without its LaTeX content (lists, cards). */
+export const documentSummarySchema = z.object({
+  id: z.number().int(),
+  title: z.string(),
+  abstract: z.string().nullable(),
+  status: documentStatusSchema,
+  language: languageSchema,
+  grade: z.number().int().nullable(),
+  type: documentTypeSchema,
+  createdBy: z.number().int(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  /** The current user's role on the document; null for admins who are not members. */
+  myRole: memberRoleSchema.nullable(),
+  permissions: z.array(documentActionSchema),
+  mentors: z.array(publicUserSchema),
+  owners: z.array(publicUserSchema),
+});
+export type DocumentSummary = z.infer<typeof documentSummarySchema>;
+
+export const documentDetailSchema = documentSummarySchema.extend({
+  latexContent: z.string(),
+  members: z.array(documentMemberSchema),
+});
+export type DocumentDetail = z.infer<typeof documentDetailSchema>;
+
+export const documentListQuerySchema = paginationQuerySchema.extend({
+  q: z.string().trim().max(200).optional(),
+  status: documentStatusSchema.optional(),
+  typeId: z.coerce.number().int().positive().optional(),
+  role: memberRoleSchema.optional(),
+  /** Admins only: list every document, not just their own. */
+  scope: z.enum(['mine', 'all']).default('mine'),
+});
+export type DocumentListQuery = z.input<typeof documentListQuerySchema>;
+
+export const createDocumentRequestSchema = z.object({
+  title: z.string().trim().min(1).max(255),
+  typeId: z.number().int().positive(),
+  abstract: z.string().trim().max(5000).nullable().default(null),
+  language: languageSchema.default('hr'),
+  latexContent: z.string().max(2_000_000).optional(),
+});
+export type CreateDocumentRequest = z.input<typeof createDocumentRequestSchema>;
+
+export const updateDocumentRequestSchema = z
+  .object({
+    title: z.string().trim().min(1).max(255),
+    typeId: z.number().int().positive(),
+    abstract: z.string().trim().max(5000).nullable(),
+    language: languageSchema,
+  })
+  .partial();
+export type UpdateDocumentRequest = z.infer<typeof updateDocumentRequestSchema>;
+
+export const updateContentRequestSchema = z.object({ latexContent: z.string().max(2_000_000) });
+export type UpdateContentRequest = z.infer<typeof updateContentRequestSchema>;
+
+export const changeStatusRequestSchema = z.object({ status: documentStatusSchema });
+export type ChangeStatusRequest = z.infer<typeof changeStatusRequestSchema>;
+
+export const gradeRequestSchema = z.object({ grade: z.number().int().min(1).max(100).nullable() });
+export type GradeRequest = z.infer<typeof gradeRequestSchema>;
+
+export const addMemberRequestSchema = z.object({
+  userId: z.number().int().positive(),
+  role: memberRoleSchema,
+});
+export type AddMemberRequest = z.infer<typeof addMemberRequestSchema>;
+
+export const changeMemberRoleRequestSchema = z.object({ role: memberRoleSchema });
+export type ChangeMemberRoleRequest = z.infer<typeof changeMemberRoleRequestSchema>;
+
+export const statusHistoryEntrySchema = z.object({
+  status: documentStatusSchema,
+  changedBy: publicUserSchema,
+  changedAt: z.string(),
+});
+export type StatusHistoryEntry = z.infer<typeof statusHistoryEntrySchema>;
+
+export const auditEntrySchema = z.object({
+  id: z.number().int(),
+  action: z.string(),
+  entityType: z.string(),
+  entityId: z.number().int().nullable(),
+  user: publicUserSchema.nullable(),
+  metadata: z.record(z.string(), z.unknown()).nullable(),
+  createdAt: z.string(),
+});
+export type AuditEntry = z.infer<typeof auditEntrySchema>;

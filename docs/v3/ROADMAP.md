@@ -10,9 +10,9 @@
 | | |
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
-| **Faza** | 1: temelj servera (većinom gotovo) |
-| **Zadnje napravljeno** | Postgres shema i migracije, sesije u Postgresu, lokalna prijava, registracija, reset lozinke, Google prijava (zamijenila AAI@EduHr); 44 testa |
-| **Sljedeći korak** | Faza 2.1 (Users modul) i sloj dozvola za dokumente (dovršetak 1.6 uz 2.2) |
+| **Faza** | 2: domenski moduli |
+| **Zadnje napravljeno** | 2.1 Users (imenik, profil, admin upravljanje, sesije) i 2.2 Documents (CRUD, članovi, statusi, ocjene, vrste, audit) s jedinstvenim pravilima dozvola; 97 testova |
+| **Sljedeći korak** | 2.3 verzije dokumenata i 2.4 datoteke (upload, posluživanje kroz provjeru dozvola) |
 | **Blokirano na** | Ništa |
 
 ---
@@ -39,6 +39,11 @@ opći raspored) **ostaje**. Kod iznutra se gradi ispočetka, po fazama.
 | D10 | Registracija ne traži lozinku; lozinka se postavlja iz poveznice u emailu | Inače bi netko mogao registrirati tuđi email sa svojom lozinkom, a vlasnik bi potvrdom aktivirao račun kojem napadač zna lozinku |
 | D11 | **Google prijava umjesto AAI@EduHr** (OpenID Connect s PKCE, state i nonce). Novi Google račun dobiva ulogu `user`; akademsku ulogu (student, mentor, admin) dodjeljuje admin. Postojeći račun s istim emailom se povezuje samo ako Google potvrđuje email | Za AAI@EduHr nije moguće dobiti dozvolu; v2 je usto svakog AAI `staff` korisnika automatski činio adminom |
 | D12 | Registracija i reset lozinke ne otkrivaju postoji li račun (uvijek isti odgovor, vlasniku ide email) | Sprječava otkrivanje tko ima račun |
+| D13 | **Jedna tablica dozvola** za dokumente (`packages/shared/src/document-policy.ts`): server je provodi, a uz svaki dokument šalje popis dopuštenih radnji frontendu | U v2 su provjere bile razbacane i nedosljedne (npr. svaki mentor mogao je mijenjati tuđe dokumente) |
+| D14 | Uloge na dokumentu: **owner** (upravlja, briše), **mentor** (uređuje, mijenja status, ocjenjuje), **editor** (piše, predaje i povlači predaju), **viewer** (čita). Admin smije sve. Owner i mentor moraju globalno biti mentori ili admini; mentore i ownere dodaje samo admin | Isto kao v2, samo eksplicitno |
+| D15 | Novo u odnosu na v2: student može sam **predati** rad (draft → submitted) i povući predaju; kad je rad `finished` ili `graded`, studentu je tekst samo za čitanje | v2 nije imao predaju od strane studenta ni zaključavanje; lako se mijenja u `document-policy.ts` |
+| D16 | Tko nema pravo vidjeti dokument dobiva 404, a ne 403 | Ne može se pogađati koji dokumenti postoje |
+| D17 | Korisnik s dokumentima ili zadacima ne može se obrisati, samo onemogućiti; admin ne može sebi oduzeti prava, a sustav uvijek ima barem jednog aktivnog admina | Čuva povijest i sprječava zaključavanje |
 
 ## Ciljana arhitektura
 
@@ -92,12 +97,12 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 - [x] 1.4 Sesije u Postgresu (s `user_id`, IP-om i preglednikom za pregled i opoziv), kolačić `httpOnly` + `SameSite=Lax` + `secure`, novi ID sesije pri prijavi
 - [x] 1.5 Auth modul: lokalna prijava i registracija, promjena lozinke, reset lozinke putem maila, Google prijava, odjava
   - [ ] 1.5a Google OAuth klijent u Google Cloud Consoleu (redirect URI `<PUBLIC_URL>/api/auth/google/callback`) i provjera s pravim Google računom
-- [~] 1.6 Autorizacija: jedan sloj dozvola (`can(user, action, resource)`) umjesto provjera razbacanih po rutama; testovi za svaku ulogu
+- [x] 1.6 Autorizacija: jedan sloj dozvola (`can(user, action, resource)`) umjesto provjera razbacanih po rutama; testovi za svaku ulogu
 - [x] 1.7 Statičko posluživanje SPA builda iz istog procesa (s fallbackom na `index.html`)
 
 ### Faza 2: domenski moduli (prijenos iz starog backenda)
-- [ ] 2.1 Users: profil, smanjeni javni podaci o mentorima i adminima (**#5**), admin CRUD, masovna promjena uloga
-- [ ] 2.2 Documents: CRUD, uređivači i uloge, status i workflow povijest, ocjenjivanje, vrste dokumenata, audit log
+- [x] 2.1 Users: profil, smanjeni javni podaci o mentorima i adminima (**#5**), admin CRUD, masovna promjena uloga
+- [x] 2.2 Documents: CRUD, uređivači i uloge, status i workflow povijest, ocjenjivanje, vrste dokumenata, audit log
 - [ ] 2.3 Verzije dokumenata: snapshot pri renderiranju, preuzimanje, (kasnije) diff
 - [ ] 2.4 Files: upload slika i dokumenata (provjera tipa i veličine, nasumični nazivi na disku), posluživanje **samo** kroz provjeru dozvola
 - [ ] 2.5 Tasks: CRUD, po dokumentu i po korisniku, kalendar
@@ -178,7 +183,7 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 | #2 | Playground ne preživi osvježavanje | 4.6 |
 | #3 | CSS problemi (zadaci, chat, admin overlay) | 4.8, 4.9 |
 | #4 | Nekonzistentni selektori dokumenata | 4.4 |
-| #5 | API za podatke o korisnicima vraća grešku umjesto smanjenih podataka | 2.1 |
+| #5 | API za podatke o korisnicima vraća grešku umjesto smanjenih podataka | 2.1 (riješeno u v3) |
 | #7 | Promjena lozinke vidljiva i ne-lokalnim korisnicima | 4.7 |
 
 ## Otvorena pitanja
@@ -217,4 +222,5 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-17 | Hitna zakrpa na produkciji: TeX `openin_any=p`; pronađen Postgres na hostu |
 | 2026-12-17 | Faza 0: monorepo, kostur servera (config, helmet, pino, SPA, health, testovi) i weba, ESLint/Prettier, CI |
 | 2026-12-17 | Faza 1: Drizzle shema i migracije, sesije u Postgresu, auth modul (lokalno + SAML), rate limit, CSRF provjera, 41 test na pravoj bazi; CI dobio Postgres 18 |
+| 2026-12-17 | Faza 2.1 i 2.2: Users i Documents moduli, pravila dozvola u shared paketu, 97 testova |
 | 2026-12-17 | AAI@EduHr zamijenjen Google prijavom (OIDC + PKCE); tablica `oauth_accounts`; init migracija regenerirana (još nije bila u produkciji); 44 testa |

@@ -19,6 +19,16 @@ import {
   type GoogleOidcClient,
 } from './modules/auth/google.js';
 import { createSessionMiddleware } from './modules/auth/session.js';
+import { AuditService } from './modules/audit/audit.service.js';
+import { DocumentTypesService } from './modules/documents/document-types.service.js';
+import {
+  createDocumentsRouter,
+  createDocumentTypesRouter,
+} from './modules/documents/documents.routes.js';
+import { DocumentsService } from './modules/documents/documents.service.js';
+import { createAdminUsersRouter } from './modules/users/admin-users.routes.js';
+import { createUsersRouter } from './modules/users/users.routes.js';
+import { UsersService } from './modules/users/users.service.js';
 import { PgSessionStore } from './modules/auth/session-store.js';
 
 export type AppDeps = {
@@ -52,6 +62,10 @@ export function createApp({
   const googleOidc = googleClient ?? (config.google ? createGoogleOidcClient(config.google) : null);
   const google = googleOidc ? new GoogleAuth(googleOidc, db) : null;
   const limits = createRateLimits(rateLimits);
+  const audit = new AuditService(db);
+  const usersService = new UsersService({ db, auth, audit, sessionStore });
+  const documentsService = new DocumentsService(db, audit);
+  const documentTypesService = new DocumentTypesService(db, audit);
 
   app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
   app.use(helmet());
@@ -81,6 +95,10 @@ export function createApp({
       registrationEnabled: config.localRegistrationEnabled,
     }),
   );
+  api.use('/users', createUsersRouter(usersService, auth));
+  api.use('/admin/users', createAdminUsersRouter(usersService));
+  api.use('/documents', createDocumentsRouter(documentsService));
+  api.use('/document-types', createDocumentTypesRouter(documentTypesService));
   api.use(apiNotFound);
   app.use('/api', api);
 

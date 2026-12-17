@@ -13,7 +13,12 @@ import type { Database } from '../../db/client.js';
 import { authTokens, localCredentials, users } from '../../db/schema.js';
 import { HttpError, unauthorized } from '../../http/errors.js';
 import type { Mailer } from '../../mail/mailer.js';
-import { alreadyRegisteredEmail, passwordResetEmail, verificationEmail } from './emails.js';
+import {
+  alreadyRegisteredEmail,
+  inviteEmail,
+  passwordResetEmail,
+  verificationEmail,
+} from './emails.js';
 import { hashPassword, verifyPassword } from './passwords.js';
 import type { PgSessionStore } from './session-store.js';
 import { createToken, hashToken } from './tokens.js';
@@ -21,6 +26,7 @@ import { createToken, hashToken } from './tokens.js';
 const HOUR_MS = 60 * 60 * 1000;
 const VERIFICATION_TTL_MS = 48 * HOUR_MS;
 const RESET_TTL_MS = 1 * HOUR_MS;
+const INVITE_TTL_MS = 72 * HOUR_MS;
 
 type UserRow = typeof users.$inferSelect;
 type TokenPurpose = (typeof authTokens.$inferSelect)['purpose'];
@@ -149,6 +155,14 @@ export class AuthService {
       .update(users)
       .set({ emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, now())` })
       .where(eq(users.id, userId));
+  }
+
+  /** Email an admin-created account a link to set its password (also used to resend it). */
+  async sendInvite(user: { id: number; email: string; firstName: string }): Promise<void> {
+    const token = await this.issueToken(user.id, 'password_reset', INVITE_TTL_MS);
+    await this.deps.mailer.send(
+      inviteEmail(user.email, user.firstName, this.link('/reset-password', token)),
+    );
   }
 
   /** Returns the user id on success. */

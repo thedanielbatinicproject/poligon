@@ -31,6 +31,19 @@ export function alreadyRegisteredEmail(
   };
 }
 
+export function inviteEmail(to: string, firstName: string, link: string): MailMessage {
+  return {
+    to,
+    subject: 'Otvoren vam je račun na Poligonu',
+    text:
+      `Pozdrav ${firstName},\n\n` +
+      `administrator vam je otvorio račun na Poligonu, platformi za akademske LaTeX dokumente.\n` +
+      `Za prvu prijavu postavite lozinku ovdje:\n${link}\n\n` +
+      `Poveznica vrijedi 72 sata. Ako imate Google račun s ovom adresom, možete se prijaviti i preko Googlea.` +
+      signature,
+  };
+}
+
 export function passwordResetEmail(to: string, firstName: string, link: string): MailMessage {
   return {
     to,
