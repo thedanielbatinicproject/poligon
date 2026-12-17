@@ -12,8 +12,8 @@
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
 | **Faza** | 0: priprema |
 | **Zadnje napravljeno** | Analiza postojećeg koda, plan napisan |
-| **Sljedeći korak** | 0.2: dopuniti podatke o VPS-u (Postgres, nginx vhost, korisnik procesa), zatim 0.3: monorepo |
-| **Blokirano na** | Push na GitHub (nema prava pisanja); Postgres server nije pronađen na standardnom socketu |
+| **Sljedeći korak** | 0.2: verzija Postgresa i provjera vatrozida, zatim 0.3: monorepo |
+| **Blokirano na** | Push na GitHub: Claude GitHub App nije instaliran na repozitoriju (čitanje radi jer je repo javan) |
 
 ---
 
@@ -194,9 +194,11 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 - Ubuntu 22.04, 4 CPU, 8 GB RAM (~60 % zauzeto), disk ~86 % pun
 - aaPanel upravlja Node projektima (Node 24, pnpm, PM2); v2 radi kao dva projekta (app + zasebni socket)
 - Docker 29 dostupan; `systemd-run` i `prlimit` dostupni; bubblewrap i firejail nisu instalirani
-- TeX Live 2025 (pdflatex, xelatex, lualatex, latexmk, biber); `shell_escape=p` (ograničeni), **`openin_any=a`** (TeX smije čitati bilo koju datoteku, mora se postaviti na `p` za Poligon)
-- MariaDB 10.11 radi (izvor za migraciju); psql 14 klijent instaliran, server još nije potvrđen
-- nginx dolazi s aaPanelom (sistemski `nginx -T` ne vidi njegovu konfiguraciju)
+- TeX Live 2025 (pdflatex, xelatex, lualatex, latexmk, biber); `shell_escape=p` (ograničeni), `openin_any` je 2026-12-17 promijenjen s `a` na `p` (TeX više ne smije čitati datoteke izvan radnog direktorija)
+- MariaDB 10.11 radi (izvor za migraciju); Postgres radi na hostu kroz aaPanel (socket u `/tmp`), u njemu se radi nova baza i korisnik za Poligon
+- nginx dolazi s aaPanelom; v2 vhost već proxya `/socket.io/` i `/yjs/` s WebSocket upgradeom na glavni upstream, a zasebna socket poddomena ide na Yjs servis
+- v2 se deploya ručno (na serveru su samo `dist`, `public` i `node_modules`, bez git repozitorija)
+- Disk: najveći potrošači su Docker image (drugi projekti) i logovi (`/var/log` i web logovi, zajedno ~6 GB)
 
 ## Dnevnik
 
@@ -204,3 +206,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 |---|---|
 | 2026-12-17 | Analiza v2 koda i issuea, plan v3, grana `v3` |
 | 2026-12-17 | Prvi podaci o VPS-u; odluke D5, D7, D8, D9; plan automatskog deploya |
+| 2026-12-17 | Hitna zakrpa na produkciji: TeX `openin_any=p`; pronađen Postgres na hostu |
