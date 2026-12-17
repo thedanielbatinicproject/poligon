@@ -12,6 +12,21 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: poligon
+          POSTGRES_PASSWORD: poligon_ci
+          POSTGRES_DB: poligon_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U poligon"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://poligon:poligon_ci@localhost:5432/poligon_test
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

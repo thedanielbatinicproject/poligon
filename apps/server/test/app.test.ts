@@ -1,19 +1,10 @@
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { pino } from 'pino';
 import request from 'supertest';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { healthResponseSchema } from '@poligon/shared';
-import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config/env.js';
+import { ORIGIN, setupTestApp } from './helpers.js';
 
-const logger = pino({ level: 'silent' });
-const distDir = fs.mkdtempSync(path.join(os.tmpdir(), 'poligon-web-'));
-fs.writeFileSync(path.join(distDir, 'index.html'), '<!doctype html><title>Poligon</title>');
-afterAll(() => fs.rmSync(distDir, { recursive: true, force: true }));
-
-const app = createApp(loadConfig({ NODE_ENV: 'test', WEB_DIST_DIR: distDir }), logger);
+const { app } = setupTestApp();
 
 describe('API', () => {
   it('GET /api/health returns a valid health payload', async () => {
@@ -28,7 +19,7 @@ describe('API', () => {
 
   it('malformed JSON returns 400', async () => {
     await request(app)
-      .post('/api/health')
+      .post('/api/auth/login')
       .set('Content-Type', 'application/json')
       .send('{bad')
       .expect(400);
@@ -38,6 +29,23 @@ describe('API', () => {
     const res = await request(app).get('/api/health');
     expect(res.headers['x-powered-by']).toBeUndefined();
     expect(res.headers['content-security-policy']).toBeDefined();
+  });
+
+  it('rejects state-changing requests from another origin', async () => {
+    const res = await request(app)
+      .post('/api/auth/login')
+      .set('Origin', 'https://evil.example')
+      .send({ email: 'a@b.hr', password: 'x' })
+      .expect(403);
+    expect(res.body.error.code).toBe('bad_origin');
+  });
+
+  it('accepts requests from its own origin', async () => {
+    await request(app)
+      .post('/api/auth/forgot-password')
+      .set('Origin', ORIGIN)
+      .send({ email: 'nobody@example.com' })
+      .expect(202);
   });
 });
 
@@ -59,5 +67,19 @@ describe('config', () => {
 
   it('binds to localhost by default', () => {
     expect(loadConfig({}).host).toBe('127.0.0.1');
+  });
+
+  it('refuses to start in production without a strong session secret', () => {
+    expect(() =>
+      loadConfig({ NODE_ENV: 'production', PUBLIC_URL: 'https://poligon.live', MAIL_HOST: 'smtp' }),
+    ).toThrow(/SESSION_SECRET/);
+  });
+
+  it('requires all SAML settings together', () => {
+    expect(() => loadConfig({ SAML_ENTRY_POINT: 'https://idp.example' })).toThrow(/SAML/);
+  });
+
+  it('uses secure cookies when served over https', () => {
+    expect(loadConfig({ PUBLIC_URL: 'https://poligon.live' }).session.secureCookie).toBe(true);
   });
 });

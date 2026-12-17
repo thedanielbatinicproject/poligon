@@ -4,20 +4,52 @@ import { pinoHttp } from 'pino-http';
 import type { Logger } from 'pino';
 import type { HealthResponse } from '@poligon/shared';
 import type { AppConfig } from './config/env.js';
+import type { Database } from './db/client.js';
 import { apiNotFound, errorHandler } from './http/errors.js';
+import { requireSameOrigin } from './http/origin-check.js';
+import { createRateLimits } from './http/rate-limit.js';
 import { createSpaRouter } from './http/spa.js';
+import type { Mailer } from './mail/mailer.js';
+import { AuthService } from './modules/auth/auth.service.js';
+import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { loadCurrentUser } from './modules/auth/middleware.js';
+import { SamlProvider } from './modules/auth/saml.js';
+import { createSessionMiddleware } from './modules/auth/session.js';
+import { PgSessionStore } from './modules/auth/session-store.js';
 
-export function createApp(config: AppConfig, logger: Logger): Express {
+export type AppDeps = {
+  config: AppConfig;
+  logger: Logger;
+  db: Database;
+  mailer: Mailer;
+  /** Defaults to true; tests turn rate limiting off. */
+  rateLimits?: boolean;
+};
+
+export type AppContext = { app: Express; sessionStore: PgSessionStore; auth: AuthService };
+
+export function createApp({ config, logger, db, mailer, rateLimits = true }: AppDeps): AppContext {
   const app = express();
   app.disable('x-powered-by');
   // Trust exactly the configured number of proxies, so req.ip cannot be spoofed via X-Forwarded-For.
   app.set('trust proxy', config.trustProxyHops);
 
+  const sessionStore = new PgSessionStore(db, config.session.ttlDays * 24 * 60 * 60 * 1000);
+  const auth = new AuthService({ db, mailer, sessionStore, config, logger });
+  const saml = config.saml ? new SamlProvider(config.saml, db) : null;
+  const limits = createRateLimits(rateLimits);
+
   app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
   app.use(helmet());
-  app.use(express.json({ limit: '2mb' }));
 
   const api = express.Router();
+  api.use(limits.api);
+  // The SAML callback is a cross-site POST from the identity provider by design.
+  api.use(requireSameOrigin(config.publicOrigin, ['/auth/saml/callback']));
+  api.use(express.json({ limit: '2mb' }));
+  api.use(createSessionMiddleware(config, sessionStore));
+  api.use(loadCurrentUser(auth));
+
   api.get('/health', (_req, res) => {
     const body: HealthResponse = {
       status: 'ok',
@@ -26,6 +58,15 @@ export function createApp(config: AppConfig, logger: Logger): Express {
     };
     res.json(body);
   });
+  api.use(
+    '/auth',
+    createAuthRouter({
+      auth,
+      saml,
+      limits,
+      registrationEnabled: config.localRegistrationEnabled,
+    }),
+  );
   api.use(apiNotFound);
   app.use('/api', api);
 
@@ -33,5 +74,5 @@ export function createApp(config: AppConfig, logger: Logger): Express {
   if (spa) app.use(spa);
 
   app.use(errorHandler);
-  return app;
+  return { app, sessionStore, auth };
 }

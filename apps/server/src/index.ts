@@ -1,12 +1,13 @@
 import http from 'node:http';
 import { createApp } from './app.js';
-import { ConfigError, loadConfig } from './config/env.js';
+import { ConfigError, loadConfig, type AppConfig } from './config/env.js';
+import { createDatabase } from './db/client.js';
 import { createLogger } from './logger.js';
+import { createMailer } from './mail/mailer.js';
 
-function main(): void {
-  let config;
+function readConfig(): AppConfig {
   try {
-    config = loadConfig();
+    return loadConfig();
   } catch (err) {
     if (err instanceof ConfigError) {
       console.error(err.message);
@@ -14,21 +15,45 @@ function main(): void {
     }
     throw err;
   }
+}
 
+async function main(): Promise<void> {
+  const config = readConfig();
   const logger = createLogger(config);
-  const server = http.createServer(createApp(config, logger));
+  const database = createDatabase(config.databaseUrl);
+  await database.pool.query('select 1'); // fail fast if the database is unreachable
+
+  const { app, sessionStore } = createApp({
+    config,
+    logger,
+    db: database.db,
+    mailer: createMailer(config.mail, logger),
+  });
+  const server = http.createServer(app);
+
+  const pruneTimer = setInterval(
+    () => sessionStore.pruneExpired().catch((err) => logger.error({ err }, 'Session prune failed')),
+    60 * 60 * 1000,
+  );
+  pruneTimer.unref();
 
   server.listen(config.port, config.host, () => {
     logger.info(`Poligon server listening on http://${config.host}:${config.port}`);
+    if (!config.saml) logger.info('AAI@EduHr (SAML) login is not configured');
   });
 
   const shutdown = (signal: string) => {
     logger.info({ signal }, 'Shutting down');
-    server.close(() => process.exit(0));
+    server.close(() => {
+      database.close().finally(() => process.exit(0));
+    });
     setTimeout(() => process.exit(1), 10_000).unref();
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
-main();
+main().catch((err: unknown) => {
+  console.error(err);
+  process.exit(1);
+});

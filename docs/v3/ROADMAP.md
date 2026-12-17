@@ -10,9 +10,9 @@
 | | |
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
-| **Faza** | 0: priprema (pri kraju) |
-| **Zadnje napravljeno** | Monorepo (pnpm), kostur servera i weba, alati, CI; v2 premješten u `legacy/` |
-| **Sljedeći korak** | Provjeriti da CI prolazi na GitHubu, zatim faza 1.1–1.3 (konfiguracija, HTTP sloj, Postgres shema) |
+| **Faza** | 1: temelj servera (većinom gotovo) |
+| **Zadnje napravljeno** | Postgres shema i migracije, sesije u Postgresu, lokalna prijava, registracija, reset lozinke, AAI@EduHr (SAML); 41 test |
+| **Sljedeći korak** | Faza 2.1 (Users modul) i sloj dozvola za dokumente (dovršetak 1.6 uz 2.2) |
 | **Blokirano na** | Ništa |
 
 ---
@@ -36,6 +36,9 @@ opći raspored) **ostaje**. Kod iznutra se gradi ispočetka, po fazama.
 | D7 | Node 24 LTS, **pnpm** workspaces | aaPanel projekti već koriste Node 24 i pnpm |
 | D8 | Automatski deploy: push na `main` → GitHub Actions (typecheck, test, build) → tek ako sve prođe, deploy na VPS | Ništa neispravno ne ide u produkciju; deploy je ponovljiv i može se vratiti |
 | D9 | Aplikacija radi kao zaseban korisnik bez root prava | Ograničava štetu ako nešto pukne ili bude kompromitirano |
+| D10 | Registracija ne traži lozinku; lozinka se postavlja iz poveznice u emailu | Inače bi netko mogao registrirati tuđi email sa svojom lozinkom, a vlasnik bi potvrdom aktivirao račun kojem napadač zna lozinku |
+| D11 | Uloga iz AAI@EduHr dodjeljuje se samo novim računima (faculty → mentor, student → student, ostalo → user); admin se nikad ne dodjeljuje automatski | v2 je svakog `staff` korisnika automatski činio adminom |
+| D12 | Registracija i reset lozinke ne otkrivaju postoji li račun (uvijek isti odgovor, vlasniku ide email) | Sprječava otkrivanje tko ima račun |
 
 ## Ciljana arhitektura
 
@@ -83,13 +86,14 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 - [x] 0.6 Čišćenje repoa: `backend/uploads/` maknut iz gita, novi `.gitignore`
 
 ### Faza 1: temelj servera
-- [ ] 1.1 Konfiguracija: zod validacija env varijabli; server se ne pokreće bez `SESSION_SECRET` i ostalih obaveznih vrijednosti
-- [ ] 1.2 HTTP sloj: helmet (CSP), rate limit (prijava, registracija, kompajliranje), centralni error handler, pino logovi, `trust proxy` ispravno postavljen
-- [ ] 1.3 Postgres shema u Drizzleu, preslikana iz `backend/db/schema.sql` i očišćena (FK, indeksi, `timestamptz`, enumi)
-- [ ] 1.4 Sesije u Postgresu, sigurne postavke kolačića
-- [ ] 1.5 Auth modul: lokalna prijava i registracija, promjena lozinke, reset lozinke putem maila, SAML AAI@EduHr, odjava
-- [ ] 1.6 Autorizacija: jedan sloj dozvola (`can(user, action, resource)`) umjesto provjera razbacanih po rutama; testovi za svaku ulogu
-- [ ] 1.7 Statičko posluživanje SPA builda iz istog procesa (s fallbackom na `index.html`)
+- [x] 1.1 Konfiguracija: zod validacija env varijabli; server se ne pokreće bez `SESSION_SECRET` i ostalih obaveznih vrijednosti
+- [x] 1.2 HTTP sloj: helmet (CSP), rate limit (API, prijava, registracija, email radnje; kompajliranje dolazi s fazom 5), centralni error handler s porukama po poljima, pino logovi, `trust proxy`, provjera Origin zaglavlja (CSRF)
+- [x] 1.3 Postgres shema u Drizzleu, preslikana iz `backend/db/schema.sql` i očišćena (FK, indeksi, `timestamptz`, enumi)
+- [x] 1.4 Sesije u Postgresu (s `user_id`, IP-om i preglednikom za pregled i opoziv), kolačić `httpOnly` + `SameSite=Lax` + `secure`, novi ID sesije pri prijavi
+- [x] 1.5 Auth modul: lokalna prijava i registracija, promjena lozinke, reset lozinke putem maila, SAML AAI@EduHr, odjava
+  - [ ] 1.5a Provjeriti SAML s pravim AAI@EduHr IdP-om (registracija SP-a, certifikati) prije prelaska u produkciju
+- [~] 1.6 Autorizacija: jedan sloj dozvola (`can(user, action, resource)`) umjesto provjera razbacanih po rutama; testovi za svaku ulogu
+- [x] 1.7 Statičko posluživanje SPA builda iz istog procesa (s fallbackom na `index.html`)
 
 ### Faza 2: domenski moduli (prijenos iz starog backenda)
 - [ ] 2.1 Users: profil, smanjeni javni podaci o mentorima i adminima (**#5**), admin CRUD, masovna promjena uloga
@@ -162,6 +166,9 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 | IP adresa iz `x-forwarded-for` bez provjere | `backend/src/index.ts` | 1.2 |
 | Javni endpoint s LaTeX sadržajem za vanjski renderer | `/latex-content/:token` | 2.9 |
 | Korisnički upload commitan u git | `backend/uploads/6/` | 0.6 |
+| Svaki AAI@EduHr korisnik s pripadnošću `staff` automatski postaje admin | `backend/src/routes/auth.routes.ts` | 1.5 (D11) |
+| Slabe generirane lozinke (6 slova + 4 znamenke, `Math.random`) poslane mailom | `backend/src/services/user.service.ts` | 1.5 (D10) |
+| Greške s detaljima iz baze vraćane klijentu (`details: err`) | većina ruta | 1.2 |
 | Nema rate limita na prijavi, registraciji i kompajliranju | sve rute | 1.2 |
 
 ## GitHub issues
@@ -179,6 +186,7 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 - Hitne zakrpe za produkciju (v2) dok v3 nije gotov: treba li ih raditi zasebno na `scalable-branch`?
 - Staging okruženje na VPS-u: poddomena za probni rad v3?
 - Treba li u v3 zadržati vanjski renderer (latexonline.cc) ili ga potpuno ukloniti?
+- Je li AAI@EduHr prijava u v2 stvarno konfigurirana u produkciji (registriran SP), ili postoji samo simulator?
 - Gdje točno radi Postgres (Docker, aaPanel, drugi port)? Klijent je instaliran, ali server ne sluša na standardnom socketu.
 - Disk je ~86 % pun: treba počistiti prije stagea i builda (Docker image, stari buildovi, logovi).
 - Deploy preko GitHub Actions + SSH ili preko aaPanel Git Managera/webhooka? (Preporuka: Actions, jer deploya samo ako testovi prođu.)
@@ -209,3 +217,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-17 | Prvi podaci o VPS-u; odluke D5, D7, D8, D9; plan automatskog deploya |
 | 2026-12-17 | Hitna zakrpa na produkciji: TeX `openin_any=p`; pronađen Postgres na hostu |
 | 2026-12-17 | Faza 0: monorepo, kostur servera (config, helmet, pino, SPA, health, testovi) i weba, ESLint/Prettier, CI |
+| 2026-12-17 | Faza 1: Drizzle shema i migracije, sesije u Postgresu, auth modul (lokalno + SAML), rate limit, CSRF provjera, 41 test na pravoj bazi; CI dobio Postgres 18 |
