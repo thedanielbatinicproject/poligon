@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { createApp } from './app.js';
+import { attachRealtime } from './realtime/index.js';
 import { ConfigError, loadConfig, type AppConfig } from './config/env.js';
 import { createDatabase } from './db/client.js';
 import { createLogger } from './logger.js';
@@ -26,7 +27,7 @@ async function main(): Promise<void> {
   const storage = new FileStorage(config.storageDir);
   await storage.init();
 
-  const { app, sessionStore, render, playground } = createApp({
+  const { app, sessionStore, render, playground, auth, documents, events } = createApp({
     config,
     logger,
     db: database.db,
@@ -34,6 +35,16 @@ async function main(): Promise<void> {
     storage,
   });
   const server = http.createServer(app);
+  const realtime = attachRealtime(server, {
+    db: database.db,
+    auth,
+    sessionStore,
+    documents,
+    events,
+    sessionSecret: config.session.secret,
+    allowedOrigin: config.publicOrigin,
+    logger,
+  });
   await render.recoverInterrupted();
   void render.checkAvailability().then((ok) => {
     if (ok) logger.info({ render: render.status().engine }, 'LaTeX rendering is available');
@@ -55,9 +66,12 @@ async function main(): Promise<void> {
 
   const shutdown = (signal: string) => {
     logger.info({ signal }, 'Shutting down');
-    server.close(() => {
-      database.close().finally(() => process.exit(0));
-    });
+    server.close();
+    realtime
+      .close()
+      .catch((err: unknown) => logger.error({ err }, 'Realtime shutdown failed'))
+      .then(() => render.idle())
+      .finally(() => database.close().finally(() => process.exit(0)));
     setTimeout(() => process.exit(1), 10_000).unref();
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));

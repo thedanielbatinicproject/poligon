@@ -29,11 +29,13 @@ import {
   documents,
   documentTypes,
   documentVersions,
+  documentYjsUpdates,
   files,
   tasks,
   users,
 } from '../../db/schema.js';
 import { HttpError, badRequest, forbidden, notFound } from '../../http/errors.js';
+import type { EventBus } from '../../realtime/events.js';
 import type { FileStorage } from '../../storage/storage.js';
 import type { AuditService } from '../audit/audit.service.js';
 import { publicUserColumns, toPublicUser } from '../users/public-user.js';
@@ -67,6 +69,7 @@ export class DocumentsService {
     private readonly db: Database,
     private readonly audit: AuditService,
     private readonly storage: FileStorage,
+    private readonly events: EventBus,
   ) {}
 
   /* ------------------------------------------------------------- access */
@@ -300,7 +303,20 @@ export class DocumentsService {
 
   async updateContent(user: CurrentUser, documentId: number, latexContent: string): Promise<void> {
     await this.access(user, documentId, 'edit_content');
-    await this.db.update(documents).set({ latexContent }).where(eq(documents.id, documentId));
+    await this.replaceContent(documentId, latexContent);
+  }
+
+  /**
+   * Replace the whole text outside the live editor (REST save, restoring a version). The stored
+   * collaborative history no longer matches, so it is dropped; an open editing session takes
+   * the new text over through the `document.content_replaced` event.
+   */
+  async replaceContent(documentId: number, latexContent: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.update(documents).set({ latexContent }).where(eq(documents.id, documentId));
+      await tx.delete(documentYjsUpdates).where(eq(documentYjsUpdates.documentId, documentId));
+    });
+    this.events.publish({ type: 'document.content_replaced', documentId, latexContent });
   }
 
   /**
@@ -331,6 +347,7 @@ export class DocumentsService {
       entityId: documentId,
       metadata: { from: current, to: status },
     });
+    this.events.publish({ type: 'document.access_changed', documentId });
     return this.get(user, documentId);
   }
 
@@ -378,6 +395,7 @@ export class DocumentsService {
       entityId: documentId,
       metadata: { title: doc.title },
     });
+    this.events.publish({ type: 'document.deleted', documentId });
   }
 
   /* ------------------------------------------------------------- members */
@@ -454,6 +472,7 @@ export class DocumentsService {
       entityId: documentId,
       metadata: { userId: targetUserId, role },
     });
+    this.events.publish({ type: 'document.access_changed', documentId });
     return this.members(user, documentId);
   }
 
@@ -495,6 +514,7 @@ export class DocumentsService {
       entityId: documentId,
       metadata: { userId: targetUserId, from: current, to: role },
     });
+    this.events.publish({ type: 'document.access_changed', documentId });
     return this.members(user, documentId);
   }
 
@@ -530,6 +550,7 @@ export class DocumentsService {
       entityId: documentId,
       metadata: { userId: targetUserId, role: current },
     });
+    this.events.publish({ type: 'document.access_changed', documentId });
   }
 
   /* ------------------------------------------------------------- history */

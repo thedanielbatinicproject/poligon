@@ -64,7 +64,7 @@ describe('rendering', () => {
       .send({})
       .expect(202);
     expect(started.body.render).toMatchObject({ state: 'queued', engine: 'pdflatex' });
-    await t.render.idleForTests();
+    await t.render.idle();
     stop();
 
     const status = await s.viewer.agent.get(`/api/documents/${s.id}/render`).expect(200);
@@ -87,7 +87,7 @@ describe('rendering', () => {
   it('does not recompile unchanged text; edits make the PDF outdated', async () => {
     const s = await setup();
     await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({});
-    await t.render.idleForTests();
+    await t.render.idle();
     const again = await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({}).expect(202);
     expect(again.body.render.state).toBe('succeeded');
     expect(tex.runs).toHaveLength(1);
@@ -100,17 +100,17 @@ describe('rendering', () => {
     expect(status.body.render.pdfUpToDate).toBe(false);
     // A different engine is a different PDF too.
     await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({ engine: 'xelatex' });
-    await t.render.idleForTests();
+    await t.render.idle();
     expect(tex.runs.at(-1)!.engine).toBe('xelatex');
   });
 
   it('a failed compile keeps the previous PDF and reports the error with its line', async () => {
     const s = await setup();
     await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({});
-    await t.render.idleForTests();
+    await t.render.idle();
     await s.mentor.agent.put(`/api/documents/${s.id}/content`).send({ latexContent: 'x \\fail' });
     await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({});
-    await t.render.idleForTests();
+    await t.render.idle();
 
     const status = await s.mentor.agent.get(`/api/documents/${s.id}/render`).expect(200);
     expect(status.body.render).toMatchObject({
@@ -136,7 +136,7 @@ describe('rendering', () => {
       .attach('file', Buffer.from('% hijack'), 'poligon-root.tex')
       .expect(201);
     await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({});
-    await t.render.idleForTests();
+    await t.render.idle();
     expect(tex.runs[0]!.files).toEqual(['literatura.bib', 'poligon-root.tex']);
     const status = await s.mentor.agent.get(`/api/documents/${s.id}/render`);
     expect(status.body.render.diagnostics).toContainEqual(
@@ -162,7 +162,7 @@ describe('rendering', () => {
     expect(outdated.body.error.code).toBe('pdf_outdated');
 
     await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({});
-    await t.render.idleForTests();
+    await t.render.idle();
     const version = await s.mentor.agent
       .post(`/api/documents/${s.id}/versions`)
       .send({ label: 'Predano', withPdf: true })
@@ -183,7 +183,7 @@ describe('rendering', () => {
   it('deleting the document removes its PDFs from disk', async () => {
     const s = await setup();
     await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({});
-    await t.render.idleForTests();
+    await t.render.idle();
     await s.mentor.agent
       .post(`/api/documents/${s.id}/versions`)
       .send({ withPdf: true })

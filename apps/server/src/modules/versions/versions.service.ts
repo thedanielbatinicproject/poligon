@@ -127,10 +127,7 @@ export class VersionsService {
   async restore(user: CurrentUser, documentId: number, versionId: number): Promise<DocumentDetail> {
     await this.documents.access(user, documentId, 'edit_content');
     const row = await this.findRow(documentId, versionId);
-    await this.db
-      .update(documents)
-      .set({ latexContent: row.version.latexSnapshot })
-      .where(eq(documents.id, documentId));
+    await this.documents.replaceContent(documentId, row.version.latexSnapshot);
     await this.audit.record({
       userId: user.id,
       action: 'document.restore_version',

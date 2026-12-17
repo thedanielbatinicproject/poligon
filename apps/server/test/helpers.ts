@@ -40,9 +40,10 @@ export function setupTestApp(
   const mailer = new MemoryMailer();
   const storageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'poligon-storage-'));
   const storage = new FileStorage(storageDir);
+  const logger = pino({ level: 'silent' });
   const ctx = createApp({
     config,
-    logger: pino({ level: 'silent' }),
+    logger,
     db: database.db,
     mailer,
     storage,
@@ -71,6 +72,7 @@ export function setupTestApp(
   return {
     ...ctx,
     config,
+    logger,
     db: database.db,
     pool: database.pool,
     mailer,
@@ -121,11 +123,14 @@ export async function createUser(
     .returning();
   await t.db.insert(localCredentials).values({ userId: user!.id, passwordHash: TEST_HASH });
   const agent = t.agent();
-  await agent
+  const login = await agent
     .post('/api/auth/login')
     .send({ email: user!.email, password: TEST_PASSWORD })
     .expect(200);
-  return { user: user!, agent };
+  const setCookie = login.headers['set-cookie'] as unknown as string[];
+  /** "poligon.sid=…" for clients that are not supertest (WebSocket, Socket.IO). */
+  const cookie = setCookie[0]!.split(';')[0]!;
+  return { user: user!, agent, cookie };
 }
 
 export async function createDocumentType(t: TestContext, name = 'Završni rad') {

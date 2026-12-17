@@ -10,7 +10,12 @@ export type AppEvent =
   | { type: 'message.new'; to: number[]; message: Message }
   | { type: 'message.deleted'; to: number[]; message: Message }
   | { type: 'message.read'; to: number[]; readerId: number; partnerId: number; upTo: number }
-  | { type: 'render.updated'; documentId: number; render: DocumentRender };
+  | { type: 'render.updated'; documentId: number; render: DocumentRender }
+  /** Members, roles or status changed: open connections must re-check what they may do. */
+  | { type: 'document.access_changed'; documentId: number }
+  | { type: 'document.deleted'; documentId: number }
+  /** The text was replaced outside the live editor (REST save, version restore). */
+  | { type: 'document.content_replaced'; documentId: number; latexContent: string };
 
 export class EventBus {
   private readonly emitter = new EventEmitter();

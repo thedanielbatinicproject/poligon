@@ -71,6 +71,7 @@ export type AppContext = {
   events: EventBus;
   render: RenderService;
   playground: PlaygroundService;
+  documents: DocumentsService;
 };
 
 export function createApp({
@@ -95,12 +96,12 @@ export function createApp({
   const limits = createRateLimits(rateLimits);
   const audit = new AuditService(db);
   const usersService = new UsersService({ db, auth, audit, sessionStore });
-  const documentsService = new DocumentsService(db, audit, storage);
+  const events = new EventBus();
+  const documentsService = new DocumentsService(db, audit, storage, events);
   const filesService = new FilesService(db, storage, documentsService, audit);
   const versionsService = new VersionsService(db, storage, documentsService, audit);
   const tasksService = new TasksService(db, documentsService, audit);
   const documentTypesService = new DocumentTypesService(db, audit);
-  const events = new EventBus();
   const messagesService = new MessagesService(db, events);
   const renderService = new RenderService({
     db,
@@ -175,5 +176,13 @@ export function createApp({
   if (spa) app.use(spa);
 
   app.use(errorHandler);
-  return { app, sessionStore, auth, events, render: renderService, playground: playgroundService };
+  return {
+    app,
+    sessionStore,
+    auth,
+    events,
+    render: renderService,
+    playground: playgroundService,
+    documents: documentsService,
+  };
 }

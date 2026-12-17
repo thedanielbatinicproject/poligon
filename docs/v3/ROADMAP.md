@@ -10,9 +10,9 @@
 | | |
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
-| **Faza** | 3: realtime |
-| **Zadnje napravljeno** | 2.8 playground (gosti 15 kompajliranja dnevno po IP-u, provjera na samom kompajliranju) i 2.9 (`/latex-content` i vanjski renderer uklonjeni); faza 2 gotova; 166 testova |
-| **Sljedeći korak** | Faza 3: realtime (Yjs i Socket.IO u glavnom servisu) |
+| **Faza** | 4: frontend |
+| **Zadnje napravljeno** | Faza 3: Yjs (vlastiti y-websocket server s provjerom sesije i prava, pohrana u Postgres, sažimanje) i Socket.IO (poruke, render status, promjene prava); 176 testova |
+| **Sljedeći korak** | Faza 4: frontend ispočetka |
 | **Blokirano na** | Ništa |
 
 ---
@@ -50,6 +50,7 @@ opći raspored) **ostaje**. Kod iznutra se gradi ispočetka, po fazama.
 | D21 | Zadaci na dokumentu vidljivi su svim članovima; dodaju ih owner, mentor i editor, owner i mentor uređuju i brišu sve, ostali samo svoje; osoba kojoj je zadatak dodijeljen smije ga samo zatvoriti ili otvoriti. Osobni zadaci (bez dokumenta) vide samo autor i osoba kojoj je dodijeljen; drugima ih dodjeljuju samo mentori i admini. Tko napusti dokument, gubi tamošnje dodjele | U v2 je svaki mentor mogao uređivati svačiji zadatak, a student nije vidio zadatke dokumenta koje nije sam napravio |
 | D22 | Poruke: svatko može pisati svakom aktivnom korisniku (30 poruka u minuti po korisniku); obrisana poruka ostaje kao oznaka „obrisano” bez teksta; „obriši razgovor” skriva povijest samo meni; onemogućenom računu se ne može pisati, ali povijest ostaje | Razgovor ostaje razumljiv obojici, a nitko ne može drugome izbrisati povijest |
 | D23 | Kompajliranje pokreću svi članovi osim viewera; PDF čitaju svi članovi. Izolacija u produkciji: `bwrap` + prlimit umjesto Dockera | Docker grupa je ekvivalent root pristupu; bwrap radi kao običan korisnik |
+| D24 | Vlastiti y-websocket server (na `y-protocols`) umjesto gotovog paketa | Treba provjera prava po poruci (read-only), prepisivanje imena na kursoru i pohrana u Postgres; gotovi server to ne radi |
 
 ## Ciljana arhitektura
 
@@ -118,11 +119,11 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 - [x] 2.9 Javni `/latex-content/:token` endpoint i vanjski renderer (latexonline.cc) nisu preneseni: sve se kompajlira lokalno u sandboxu
 
 ### Faza 3: realtime
-- [ ] 3.1 Yjs WebSocket na `/yjs/:documentId` unutar glavnog servisa; pri spajanju provjera sesije i prava na dokument (čitanje ili pisanje)
-- [ ] 3.2 Perzistencija Yjs stanja u Postgres (inkrementalni updateovi + povremeno sažimanje); `latex_content` se sinkronizira iz Yjs stanja
-- [ ] 3.3 Awareness: pravo ime i boja korisnika na kursoru
-- [ ] 3.4 Socket.IO (chat, obavijesti, status rendera) s istom sesijom; sobe po korisniku i po dokumentu
-- [ ] 3.5 Ugasiti zasebni `socket/` servis
+- [x] 3.1 Yjs WebSocket na `/yjs/:documentId` unutar glavnog servisa; provjera Origin zaglavlja, sesije i prava na dokument; viewer (i student na zaključanom radu) dobiva tekst, ali se njegove izmjene odbacuju; ponovna provjera pri promjeni članova ili statusa i svakih 60 s (odjava, onemogućen račun)
+- [x] 3.2 Perzistencija Yjs stanja u Postgres (spojeni updateovi svakih 300 ms, sažimanje nakon 500 zapisa i pri zatvaranju); `latex_content` se sinkronizira iz Yjs stanja; tekst spremljen kroz API ili vraćena verzija stiže u otvorene editore
+- [x] 3.3 Awareness: server prepisuje ime i boju korisnika na kursoru (nitko se ne može predstaviti kao netko drugi)
+- [x] 3.4 Socket.IO (poruke, status rendera, promjene prava) s istom sesijom; sobe po korisniku i po dokumentu (ulazak samo uz pravo na dokument)
+- [ ] 3.5 Ugasiti zasebni `socket/` servis (na VPS-u, pri prelasku na v3)
 
 ### Faza 4: frontend ispočetka (izgled ostaje)
 - [ ] 4.1 Izvući dizajn tokene iz `styles.css`, `admin.css`, `home.css` i `tasks.css` (boje, teme, radijusi, sjene, tipografija); bez promjene izgleda
@@ -238,3 +239,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-17 | Faza 2.7: admin pregled; vlasnik rekao da se faze nastavljaju bez pitanja dok god ne treba ništa na VPS-u |
 | 2026-12-17 | Faza 5 (prije 2.8, jer playground ovisi o njoj): render servis, sandbox testovi s pravim TeX-om, TeX u CI-ju |
 | 2026-12-17 | Faza 2.8 i 2.9: playground s dnevnim limitom; faza 2 zatvorena |
+| 2026-12-17 | Faza 3: realtime u glavnom servisu (Yjs + Socket.IO), testovi s pravim y-websocket i socket.io klijentima |

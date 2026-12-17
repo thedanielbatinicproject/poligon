@@ -94,7 +94,7 @@ export class RenderService {
   }
 
   /** Wait until every queued compile has finished. */
-  idleForTests(): Promise<void> {
+  idle(): Promise<void> {
     return this.deps.queue.idle();
   }
 
