@@ -1,0 +1,21 @@
+{
+  "name": "@poligon/shared",
+  "version": "3.0.0-dev",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "@poligon/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

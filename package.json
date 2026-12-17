@@ -1,21 +1,32 @@
 {
-  "name": "poligon-monorepo",
-  "version": "2.0.0",
+  "name": "poligon",
+  "version": "3.0.0-dev",
   "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "dev": "concurrently \"npm run dev --prefix backend\" \"npm run dev --prefix frontend\"",
-    "build": "npm run build --prefix backend && npm run build --prefix frontend"
+    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "build": "pnpm --filter @poligon/shared build && pnpm --filter @poligon/web build && pnpm --filter @poligon/server build",
+    "start": "pnpm --filter @poligon/server start",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
-    "@types/js-cookie": "^3.0.6",
-    "@types/morgan": "^1.9.10",
-    "@types/passport": "^1.0.17",
-    "concurrently": "^8.2.2"
-  },
-  "dependencies": {
-    "@codemirror/highlight": "^0.19.8",
-    "@codemirror/language": "^6.11.3",
-    "@lezer/highlight": "^1.2.3",
-    "js-cookie": "^3.0.5"
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^24.19.5",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
   }
 }

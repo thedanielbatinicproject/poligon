@@ -10,10 +10,10 @@
 | | |
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
-| **Faza** | 0: priprema |
-| **Zadnje napravljeno** | Analiza postojećeg koda, plan napisan |
-| **Sljedeći korak** | 0.2: verzija Postgresa i provjera vatrozida, zatim 0.3: monorepo |
-| **Blokirano na** | Push na GitHub: Claude GitHub App nije instaliran na repozitoriju (čitanje radi jer je repo javan) |
+| **Faza** | 0: priprema (pri kraju) |
+| **Zadnje napravljeno** | Monorepo (pnpm), kostur servera i weba, alati, CI; v2 premješten u `legacy/` |
+| **Sljedeći korak** | Provjeriti da CI prolazi na GitHubu, zatim faza 1.1–1.3 (konfiguracija, HTTP sloj, Postgres shema) |
+| **Blokirano na** | Ništa |
 
 ---
 
@@ -76,11 +76,11 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 
 ### Faza 0: priprema
 - [x] 0.1 Analiza postojećeg koda i GitHub issuea, ovaj plan
-- [ ] 0.2 Podaci o VPS-u (dodatak A): OS, Node, Postgres, TeX Live, proxy, process manager
-- [ ] 0.3 Monorepo (pnpm workspaces): `apps/server`, `apps/web`, `packages/shared`; stari kod se premješta u `legacy/` kao referenca
-- [ ] 0.4 Alati: TS strict, ESLint, Prettier, Vitest, `.editorconfig`, `.env.example`
-- [ ] 0.5 GitHub Actions: typecheck, lint, test, build na svaki push i PR
-- [ ] 0.6 Čišćenje repoa: maknuti `backend/uploads/` iz gita (korisnički podaci) i srediti `.gitignore`
+- [x] 0.2 Podaci o VPS-u (dodatak A): OS, Node, Postgres, TeX Live, proxy, process manager
+- [x] 0.3 Monorepo (pnpm workspaces): `apps/server`, `apps/web`, `packages/shared`; stari kod premješten u `legacy/` kao referenca
+- [x] 0.4 Alati: TS strict (TypeScript 6, jer typescript-eslint još ne podržava 7), ESLint, Prettier, Vitest, `.editorconfig`, `.env.example`
+- [x] 0.5 GitHub Actions: typecheck, lint, test, build na svaki push i PR
+- [x] 0.6 Čišćenje repoa: `backend/uploads/` maknut iz gita, novi `.gitignore`
 
 ### Faza 1: temelj servera
 - [ ] 1.1 Konfiguracija: zod validacija env varijabli; server se ne pokreće bez `SESSION_SECRET` i ostalih obaveznih vrijednosti
@@ -195,7 +195,8 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 - aaPanel upravlja Node projektima (Node 24, pnpm, PM2); v2 radi kao dva projekta (app + zasebni socket)
 - Docker 29 dostupan; `systemd-run` i `prlimit` dostupni; bubblewrap i firejail nisu instalirani
 - TeX Live 2025 (pdflatex, xelatex, lualatex, latexmk, biber); `shell_escape=p` (ograničeni), `openin_any` je 2026-12-17 promijenjen s `a` na `p` (TeX više ne smije čitati datoteke izvan radnog direktorija)
-- MariaDB 10.11 radi (izvor za migraciju); Postgres radi na hostu kroz aaPanel (socket u `/tmp`), u njemu se radi nova baza i korisnik za Poligon
+- MariaDB 10.11 radi (izvor za migraciju); **PostgreSQL 18** radi na hostu kroz aaPanel (socket u `/tmp`), u njemu se radi nova baza i korisnik za Poligon
+- v3 server se veže samo na `127.0.0.1`; javni promet ide isključivo kroz nginx
 - nginx dolazi s aaPanelom; v2 vhost već proxya `/socket.io/` i `/yjs/` s WebSocket upgradeom na glavni upstream, a zasebna socket poddomena ide na Yjs servis
 - v2 se deploya ručno (na serveru su samo `dist`, `public` i `node_modules`, bez git repozitorija)
 - Disk: najveći potrošači su Docker image (drugi projekti) i logovi (`/var/log` i web logovi, zajedno ~6 GB)
@@ -207,3 +208,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-17 | Analiza v2 koda i issuea, plan v3, grana `v3` |
 | 2026-12-17 | Prvi podaci o VPS-u; odluke D5, D7, D8, D9; plan automatskog deploya |
 | 2026-12-17 | Hitna zakrpa na produkciji: TeX `openin_any=p`; pronađen Postgres na hostu |
+| 2026-12-17 | Faza 0: monorepo, kostur servera (config, helmet, pino, SPA, health, testovi) i weba, ESLint/Prettier, CI |
