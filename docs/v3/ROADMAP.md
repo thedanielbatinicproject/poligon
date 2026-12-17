@@ -12,8 +12,8 @@
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
 | **Faza** | 0: priprema |
 | **Zadnje napravljeno** | Analiza postojećeg koda, plan napisan |
-| **Sljedeći korak** | 0.2: prikupiti podatke o VPS-u (naredbe u dodatku A), zatim 0.3: postaviti monorepo |
-| **Blokirano na** | Odgovorima s VPS-a (TeX Live postavke, Postgres verzija, proxy, process manager) |
+| **Sljedeći korak** | 0.2: dopuniti podatke o VPS-u (Postgres, nginx vhost, korisnik procesa), zatim 0.3: monorepo |
+| **Blokirano na** | Push na GitHub (nema prava pisanja); Postgres server nije pronađen na standardnom socketu |
 
 ---
 
@@ -31,8 +31,11 @@ opći raspored) **ostaje**. Kod iznutra se gradi ispočetka, po fazama.
 | D2 | **PostgreSQL** (nova baza i novi korisnik na postojećem VPS-u) umjesto MySQL/MariaDB | Već radi na VPS-u; bolji za buduću pretragu (full-text), JSONB, transakcije |
 | D3 | **Jedan Node servis** poslužuje API, frontend (statički build), Yjs WebSocket i Socket.IO, sve na jednom originu | Nema CORS-a, kolačići rade jednostavno, jedna sesija za sve, jedan proces za deploy |
 | D4 | Frontend se piše ispočetka (React + TS strict), a izgled se čuva kroz izvučene dizajn tokene | Postojeći frontend je nestabilan, a CSS raspršen |
-| D5 | Bez Dockera ako ga VPS nema; LaTeX se izolira na razini procesa (vidi fazu 5) | Prilagodba postojećem VPS-u |
+| D5 | LaTeX se kompajlira izolirano: Docker kontejner bez mreže, s TeX Liveom s hosta montiranim samo za čitanje (alternativa: `systemd-run` sa sandbox opcijama) | Docker postoji na VPS-u; TeX Live 2025 je već instaliran, pa ne treba image od nekoliko GB (disk je tijesan) |
 | D6 | Commitovi bez automatske atribucije alata | Želja vlasnika |
+| D7 | Node 24 LTS, **pnpm** workspaces | aaPanel projekti već koriste Node 24 i pnpm |
+| D8 | Automatski deploy: push na `main` → GitHub Actions (typecheck, test, build) → tek ako sve prođe, deploy na VPS | Ništa neispravno ne ide u produkciju; deploy je ponovljiv i može se vratiti |
+| D9 | Aplikacija radi kao zaseban korisnik bez root prava | Ograničava štetu ako nešto pukne ili bude kompromitirano |
 
 ## Ciljana arhitektura
 
@@ -74,7 +77,7 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 ### Faza 0: priprema
 - [x] 0.1 Analiza postojećeg koda i GitHub issuea, ovaj plan
 - [ ] 0.2 Podaci o VPS-u (dodatak A): OS, Node, Postgres, TeX Live, proxy, process manager
-- [ ] 0.3 Monorepo (npm workspaces): `apps/server`, `apps/web`, `packages/shared`; stari kod se premješta u `legacy/` kao referenca
+- [ ] 0.3 Monorepo (pnpm workspaces): `apps/server`, `apps/web`, `packages/shared`; stari kod se premješta u `legacy/` kao referenca
 - [ ] 0.4 Alati: TS strict, ESLint, Prettier, Vitest, `.editorconfig`, `.env.example`
 - [ ] 0.5 GitHub Actions: typecheck, lint, test, build na svaki push i PR
 - [ ] 0.6 Čišćenje repoa: maknuti `backend/uploads/` iz gita (korisnički podaci) i srediti `.gitignore`
@@ -128,7 +131,10 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 ### Faza 6: migracija podataka i prelazak u produkciju
 - [ ] 6.1 Skripta MySQL → Postgres (korisnici, dokumenti, verzije, zadaci, poruke, audit log); provjera na kopiji baze
 - [ ] 6.2 Migracija datoteka u novu strukturu uploadova
-- [ ] 6.3 Deploy: build skripta, systemd/pm2 servis, konfiguracija reverse proxyja (WebSocket upgrade), `.env.example`
+- [ ] 6.3 Deploy skripta na VPS-u: svaki deploy u novi `releases/<commit>` direktorij, `pnpm install --frozen-lockfile`, build, migracije baze, prebacivanje `current` symlinka, restart, health check, automatski povratak na prethodnu verziju ako health check padne
+- [ ] 6.3a GitHub Actions workflow: na push na `main` CI, zatim deploy (SSH s ograničenim deploy ključem koji smije pokrenuti samo deploy skriptu, ili aaPanel webhook)
+- [ ] 6.3b aaPanel/nginx vhost: jedna domena, proxy na Node port, WebSocket upgrade za `/yjs` i `/socket.io`; poddomena za socket više ne treba
+- [ ] 6.3c `main` grana: trenutno je stara povijest bez zajedničkog pretka sa `scalable-branch`; pri prelasku `main` postaje v3 (staru povijest sačuvati kao tag ili granu)
 - [ ] 6.4 Probni rad na poddomeni (npr. staging), zatim prelazak s v2 na v3 i plan povratka ako nešto pukne
 - [ ] 6.5 Ažurirati `docs/` (API, arhitektura, deploy)
 
@@ -173,6 +179,9 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 - Hitne zakrpe za produkciju (v2) dok v3 nije gotov: treba li ih raditi zasebno na `scalable-branch`?
 - Staging okruženje na VPS-u: poddomena za probni rad v3?
 - Treba li u v3 zadržati vanjski renderer (latexonline.cc) ili ga potpuno ukloniti?
+- Gdje točno radi Postgres (Docker, aaPanel, drugi port)? Klijent je instaliran, ali server ne sluša na standardnom socketu.
+- Disk je ~86 % pun: treba počistiti prije stagea i builda (Docker image, stari buildovi, logovi).
+- Deploy preko GitHub Actions + SSH ili preko aaPanel Git Managera/webhooka? (Preporuka: Actions, jer deploya samo ako testovi prođu.)
 
 ---
 
@@ -181,8 +190,17 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 Rezultati se **ne upisuju ovdje** (javni repo), nego se šalju u razgovoru; ovdje se zapisuje samo sažetak
 bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, TeX Live 2024").
 
+**Sažetak (2026-12-17):**
+- Ubuntu 22.04, 4 CPU, 8 GB RAM (~60 % zauzeto), disk ~86 % pun
+- aaPanel upravlja Node projektima (Node 24, pnpm, PM2); v2 radi kao dva projekta (app + zasebni socket)
+- Docker 29 dostupan; `systemd-run` i `prlimit` dostupni; bubblewrap i firejail nisu instalirani
+- TeX Live 2025 (pdflatex, xelatex, lualatex, latexmk, biber); `shell_escape=p` (ograničeni), **`openin_any=a`** (TeX smije čitati bilo koju datoteku, mora se postaviti na `p` za Poligon)
+- MariaDB 10.11 radi (izvor za migraciju); psql 14 klijent instaliran, server još nije potvrđen
+- nginx dolazi s aaPanelom (sistemski `nginx -T` ne vidi njegovu konfiguraciju)
+
 ## Dnevnik
 
 | Datum | Što je napravljeno |
 |---|---|
 | 2026-12-17 | Analiza v2 koda i issuea, plan v3, grana `v3` |
+| 2026-12-17 | Prvi podaci o VPS-u; odluke D5, D7, D8, D9; plan automatskog deploya |
