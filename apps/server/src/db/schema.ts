@@ -57,6 +57,8 @@ export const documentMemberRole = pgEnum('document_member_role', [
   'viewer',
   'mentor',
 ]);
+export const texEngine = pgEnum('tex_engine', ['pdflatex', 'xelatex', 'lualatex']);
+export const renderState = pgEnum('render_state', ['queued', 'running', 'succeeded', 'failed']);
 export const fileKind = pgEnum('file_kind', ['image', 'pdf', 'bib', 'tex', 'other']);
 export const taskStatus = pgEnum('task_status', ['open', 'closed']);
 
@@ -376,3 +378,29 @@ export const playgroundQuota = pgTable(
   },
   (t) => [primaryKey({ columns: [t.clientKey, t.day] })],
 );
+
+/**
+ * The latest compile of each document. `pdfStorageKey` always points at the last *successful*
+ * PDF, so a failed compile does not take the previous PDF away.
+ */
+export const documentRenders = pgTable('document_renders', {
+  documentId: integer('document_id')
+    .primaryKey()
+    .references(() => documents.id, { onDelete: 'cascade' }),
+  state: renderState('state').notNull(),
+  engine: texEngine('engine').notNull().default('pdflatex'),
+  requestedBy: integer('requested_by').references(() => users.id, { onDelete: 'set null' }),
+  requestedAt: timestamptz('requested_at').notNull().defaultNow(),
+  startedAt: timestamptz('started_at'),
+  finishedAt: timestamptz('finished_at'),
+  durationMs: integer('duration_ms'),
+  error: text('error'),
+  /** Parsed errors and warnings (Diagnostic[]). */
+  diagnostics: jsonb('diagnostics').notNull().default([]),
+  /** Tail of the TeX log, for the "full log" view. */
+  log: text('log'),
+  pdfStorageKey: text('pdf_storage_key'),
+  /** Hash of engine + text + files the stored PDF was built from. */
+  pdfSourceHash: text('pdf_source_hash'),
+  pdfRenderedAt: timestamptz('pdf_rendered_at'),
+});

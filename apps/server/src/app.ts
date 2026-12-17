@@ -35,6 +35,10 @@ import { createDocumentTasksRouter, createTasksRouter } from './modules/tasks/ta
 import { TasksService } from './modules/tasks/tasks.service.js';
 import { createAdminRouter } from './modules/admin/admin.routes.js';
 import { AdminService } from './modules/admin/admin.service.js';
+import { createRenderRouter } from './modules/render/render.routes.js';
+import { RenderService } from './modules/render/render.service.js';
+import { RenderQueue } from './render/render-queue.js';
+import { LocalTexRunner, type TexRunner } from './render/tex-runner.js';
 import { createMessagesRouter } from './modules/messages/messages.routes.js';
 import { MessagesService } from './modules/messages/messages.service.js';
 import { EventBus } from './realtime/events.js';
@@ -54,6 +58,8 @@ export type AppDeps = {
   googleClient?: GoogleOidcClient;
   /** Defaults to true; tests turn rate limiting off. */
   rateLimits?: boolean;
+  /** Overrides the real TeX runner (tests). */
+  texRunner?: TexRunner;
 };
 
 export type AppContext = {
@@ -61,6 +67,7 @@ export type AppContext = {
   sessionStore: PgSessionStore;
   auth: AuthService;
   events: EventBus;
+  render: RenderService;
 };
 
 export function createApp({
@@ -71,6 +78,7 @@ export function createApp({
   storage,
   googleClient,
   rateLimits = true,
+  texRunner,
 }: AppDeps): AppContext {
   const app = express();
   app.disable('x-powered-by');
@@ -91,11 +99,24 @@ export function createApp({
   const documentTypesService = new DocumentTypesService(db, audit);
   const events = new EventBus();
   const messagesService = new MessagesService(db, events);
+  const renderService = new RenderService({
+    db,
+    storage,
+    documents: documentsService,
+    events,
+    runner: texRunner ?? new LocalTexRunner(config.render),
+    queue: new RenderQueue(config.render.concurrency, (err, key) =>
+      logger.error({ err, key }, 'render job failed'),
+    ),
+    timeoutMs: config.render.timeoutMs,
+    logger,
+  });
   const adminService = new AdminService({
     db,
     audit,
     storageDir: storage.root,
     version: config.version,
+    renderStatus: () => renderService.status(),
   });
 
   app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
@@ -130,7 +151,8 @@ export function createApp({
   api.use('/admin/users', createAdminUsersRouter(usersService));
   api.use('/admin', createAdminRouter(adminService));
   api.use('/documents/:id/files', createFilesRouter(filesService, config.maxUploadBytes));
-  api.use('/documents/:id/versions', createVersionsRouter(versionsService));
+  api.use('/documents/:id/versions', createVersionsRouter(versionsService, renderService));
+  api.use('/documents/:id', createRenderRouter(renderService, limits.render));
   api.use('/documents/:id/tasks', createDocumentTasksRouter(tasksService));
   api.use('/tasks', createTasksRouter(tasksService));
   api.use('/messages', createMessagesRouter(messagesService, limits.sendMessage));
@@ -143,5 +165,5 @@ export function createApp({
   if (spa) app.use(spa);
 
   app.use(errorHandler);
-  return { app, sessionStore, auth, events };
+  return { app, sessionStore, auth, events, render: renderService };
 }

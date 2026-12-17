@@ -1,0 +1,348 @@
+import { createHash } from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { asc, eq, inArray } from 'drizzle-orm';
+import type { Logger } from 'pino';
+import type {
+  CurrentUser,
+  Diagnostic,
+  DocumentRender,
+  RenderStatus,
+  TexEngine,
+} from '@poligon/shared';
+import type { Database } from '../../db/client.js';
+import { documentRenders, documents, files } from '../../db/schema.js';
+import { HttpError, notFound } from '../../http/errors.js';
+import type { EventBus } from '../../realtime/events.js';
+import { parseTexLog, summarizeFailure } from '../../render/log-parser.js';
+import type { RenderQueue } from '../../render/render-queue.js';
+import type { TexRunner } from '../../render/tex-runner.js';
+import type { FileStorage } from '../../storage/storage.js';
+import type { DocumentsService } from '../documents/documents.service.js';
+
+/** Root file name in the working directory; uploads with this stem are skipped. */
+export const JOB_NAME = 'poligon-root';
+const LOG_TAIL_BYTES = 200 * 1024;
+
+type RenderRow = typeof documentRenders.$inferSelect;
+type Source = {
+  latexContent: string;
+  files: { name: string; key: string }[];
+};
+
+export type RenderDeps = {
+  db: Database;
+  storage: FileStorage;
+  documents: DocumentsService;
+  events: EventBus;
+  runner: TexRunner;
+  queue: RenderQueue;
+  timeoutMs: number;
+  logger: Logger;
+};
+
+/** Hash of everything that affects the PDF: engine, text, and the exact files. */
+export function sourceHash(engine: TexEngine, source: Source): string {
+  const h = createHash('sha256');
+  h.update(engine).update('\0').update(source.latexContent).update('\0');
+  for (const f of [...source.files].sort((a, b) => a.name.localeCompare(b.name))) {
+    h.update(f.name).update('\0').update(f.key).update('\0');
+  }
+  return h.digest('hex');
+}
+
+export class RenderService {
+  private texAvailable: boolean | null = null;
+  private lastError: string | null = null;
+
+  constructor(private readonly deps: RenderDeps) {}
+
+  private get db() {
+    return this.deps.db;
+  }
+
+  /** Check once at startup whether TeX can run; failed checks are retried on the next request. */
+  async checkAvailability(): Promise<boolean> {
+    this.texAvailable = await this.deps.runner.available().catch(() => false);
+    if (!this.texAvailable) {
+      this.lastError = `${this.deps.runner.description} nije dostupan`;
+      this.deps.logger.warn({ runner: this.deps.runner.description }, 'TeX is not available');
+    }
+    return this.texAvailable;
+  }
+
+  /** Compiles interrupted by a restart would otherwise stay "running" forever. */
+  async recoverInterrupted(): Promise<void> {
+    await this.db
+      .update(documentRenders)
+      .set({
+        state: 'failed',
+        error: 'Kompajliranje je prekinuto ponovnim pokretanjem servera',
+        finishedAt: new Date(),
+      })
+      .where(inArray(documentRenders.state, ['queued', 'running']));
+  }
+
+  /** Wait until every queued compile has finished. */
+  idleForTests(): Promise<void> {
+    return this.deps.queue.idle();
+  }
+
+  status(): RenderStatus {
+    return {
+      available: this.texAvailable ?? false,
+      engine: this.deps.runner.description,
+      ...this.deps.queue.stats,
+      lastError: this.lastError,
+    };
+  }
+
+  private async loadSource(documentId: number): Promise<Source | null> {
+    const [doc] = await this.db
+      .select({ latexContent: documents.latexContent })
+      .from(documents)
+      .where(eq(documents.id, documentId));
+    if (!doc) return null;
+    const rows = await this.db
+      .select({ name: files.originalName, key: files.storageKey })
+      .from(files)
+      .where(eq(files.documentId, documentId))
+      .orderBy(asc(files.originalName));
+    return { latexContent: doc.latexContent, files: rows };
+  }
+
+  private async row(documentId: number): Promise<RenderRow | null> {
+    const [row] = await this.db
+      .select()
+      .from(documentRenders)
+      .where(eq(documentRenders.documentId, documentId));
+    return row ?? null;
+  }
+
+  private toRender(row: RenderRow, currentHash: string | null): DocumentRender {
+    return {
+      state: row.state,
+      engine: row.engine,
+      requestedAt: row.requestedAt.toISOString(),
+      startedAt: row.startedAt?.toISOString() ?? null,
+      finishedAt: row.finishedAt?.toISOString() ?? null,
+      durationMs: row.durationMs,
+      error: row.error,
+      diagnostics: (row.diagnostics as Diagnostic[]) ?? [],
+      hasPdf: row.pdfStorageKey !== null,
+      pdfUpToDate:
+        row.pdfStorageKey !== null && currentHash !== null && row.pdfSourceHash === currentHash,
+      pdfRenderedAt: row.pdfRenderedAt?.toISOString() ?? null,
+    };
+  }
+
+  private async publish(documentId: number): Promise<DocumentRender | null> {
+    const row = await this.row(documentId);
+    if (!row) return null;
+    const source = await this.loadSource(documentId);
+    const render = this.toRender(row, source ? sourceHash(row.engine, source) : null);
+    this.deps.events.publish({ type: 'render.updated', documentId, render });
+    return render;
+  }
+
+  async get(user: CurrentUser, documentId: number): Promise<DocumentRender | null> {
+    await this.deps.documents.access(user, documentId);
+    const row = await this.row(documentId);
+    if (!row) return null;
+    const source = await this.loadSource(documentId);
+    return this.toRender(row, source ? sourceHash(row.engine, source) : null);
+  }
+
+  /**
+   * Ask for a fresh PDF. Returns at once: the compile runs in the background and its progress
+   * is published as `render.updated`. If the stored PDF already matches the text and files,
+   * nothing is compiled.
+   */
+  async request(
+    user: CurrentUser,
+    documentId: number,
+    engine?: TexEngine,
+  ): Promise<DocumentRender> {
+    await this.deps.documents.access(user, documentId, 'render');
+    const existing = await this.row(documentId);
+    const chosen = engine ?? existing?.engine ?? 'pdflatex';
+    const source = (await this.loadSource(documentId))!;
+    const hash = sourceHash(chosen, source);
+
+    const upToDate =
+      existing?.state === 'succeeded' && existing.pdfSourceHash === hash && existing.pdfStorageKey;
+    if (upToDate) return this.toRender(existing, hash);
+
+    const now = new Date();
+    const queued = {
+      state: 'queued' as const,
+      engine: chosen,
+      requestedBy: user.id,
+      requestedAt: now,
+      startedAt: null,
+      finishedAt: null,
+      durationMs: null,
+      error: null,
+    };
+    // While a compile runs its row stays "running"; the queue runs it once more afterwards.
+    if (existing?.state !== 'running') {
+      await this.db
+        .insert(documentRenders)
+        .values({ documentId, ...queued })
+        .onConflictDoUpdate({ target: documentRenders.documentId, set: queued });
+    }
+    this.deps.queue.enqueue(`doc:${documentId}`, () => this.compile(documentId, chosen));
+    return (await this.publish(documentId))!;
+  }
+
+  private async compile(documentId: number, engine: TexEngine): Promise<void> {
+    const source = await this.loadSource(documentId);
+    if (!source) return; // document deleted while waiting
+    const hash = sourceHash(engine, source);
+    const startedAt = new Date();
+    await this.db
+      .update(documentRenders)
+      .set({ state: 'running', startedAt, engine })
+      .where(eq(documentRenders.documentId, documentId));
+    await this.publish(documentId);
+
+    const outcome = await this.runTex(source, engine);
+    const finishedAt = new Date();
+    const durationMs = finishedAt.getTime() - startedAt.getTime();
+    const common = {
+      finishedAt,
+      durationMs,
+      diagnostics: outcome.diagnostics,
+      log: outcome.log.length > LOG_TAIL_BYTES ? outcome.log.slice(-LOG_TAIL_BYTES) : outcome.log,
+    };
+
+    if (outcome.pdf) {
+      const previous = await this.row(documentId);
+      const key = await this.deps.storage.save(outcome.pdf, '.pdf');
+      const updated = await this.db
+        .update(documentRenders)
+        .set({
+          ...common,
+          state: 'succeeded',
+          error: null,
+          pdfStorageKey: key,
+          pdfSourceHash: hash,
+          pdfRenderedAt: finishedAt,
+        })
+        .where(eq(documentRenders.documentId, documentId))
+        .returning({ id: documentRenders.documentId });
+      // Document gone meanwhile → drop the new PDF; otherwise drop the old one.
+      await this.deps.storage.remove(updated.length ? previous?.pdfStorageKey : key);
+      this.lastError = null;
+    } else {
+      await this.db
+        .update(documentRenders)
+        .set({ ...common, state: 'failed', error: outcome.error })
+        .where(eq(documentRenders.documentId, documentId));
+    }
+    await this.publish(documentId);
+  }
+
+  private async runTex(
+    source: Source,
+    engine: TexEngine,
+  ): Promise<{ pdf: Buffer | null; error: string | null; diagnostics: Diagnostic[]; log: string }> {
+    if (this.texAvailable === false && !(await this.checkAvailability())) {
+      return {
+        pdf: null,
+        error: 'LaTeX trenutno nije dostupan na serveru',
+        diagnostics: [],
+        log: '',
+      };
+    }
+    const workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'poligon-render-'));
+    try {
+      const skipped: Diagnostic[] = [];
+      for (const file of source.files) {
+        if (file.name.startsWith(`${JOB_NAME}.`)) {
+          skipped.push({
+            severity: 'warning',
+            file: file.name,
+            line: null,
+            message: 'Datoteka je preskočena jer joj je naziv rezerviran',
+          });
+          continue;
+        }
+        await fs.writeFile(path.join(workDir, file.name), await this.deps.storage.read(file.key));
+      }
+      await fs.writeFile(path.join(workDir, `${JOB_NAME}.tex`), source.latexContent, 'utf8');
+
+      const result = await this.deps.runner.run({
+        workDir,
+        jobName: JOB_NAME,
+        engine,
+        timeoutMs: this.deps.timeoutMs,
+      });
+      const log = await fs
+        .readFile(path.join(workDir, `${JOB_NAME}.log`), 'utf8')
+        .catch(() => result.output);
+      const diagnostics = [
+        ...parseTexLog(log).map((d) => (d.file === `${JOB_NAME}.tex` ? { ...d, file: null } : d)),
+        ...skipped,
+      ];
+      if (result.timedOut) {
+        return {
+          pdf: null,
+          error: `Kompajliranje je prekinuto nakon ${Math.round(this.deps.timeoutMs / 1000)} s`,
+          diagnostics,
+          log,
+        };
+      }
+      const pdf =
+        result.exitCode === 0
+          ? await fs.readFile(path.join(workDir, `${JOB_NAME}.pdf`)).catch(() => null)
+          : null;
+      if (pdf && pdf.subarray(0, 5).toString('latin1') === '%PDF-') {
+        return { pdf, error: null, diagnostics, log };
+      }
+      return {
+        pdf: null,
+        error: summarizeFailure(diagnostics, 'Kompajliranje nije uspjelo'),
+        diagnostics,
+        log,
+      };
+    } catch (err) {
+      this.lastError = err instanceof Error ? err.message : String(err);
+      this.deps.logger.error({ err }, 'render failed to run');
+      return { pdf: null, error: 'Greška pri pokretanju LaTeX-a', diagnostics: [], log: '' };
+    } finally {
+      await fs.rm(workDir, { recursive: true, force: true });
+    }
+  }
+
+  async log(user: CurrentUser, documentId: number): Promise<string> {
+    await this.deps.documents.access(user, documentId);
+    const row = await this.row(documentId);
+    if (!row?.log) throw notFound('Log nije dostupan');
+    return row.log;
+  }
+
+  async openPdf(user: CurrentUser, documentId: number) {
+    await this.deps.documents.access(user, documentId);
+    const row = await this.row(documentId);
+    const key = row?.pdfStorageKey;
+    if (!key || !(await this.deps.storage.exists(key))) throw notFound('PDF još nije napravljen');
+    return { stream: this.deps.storage.stream(key), renderedAt: row.pdfRenderedAt };
+  }
+
+  /** The current PDF, only if it matches the current text and files (for saving a version). */
+  async upToDatePdf(user: CurrentUser, documentId: number): Promise<Buffer> {
+    await this.deps.documents.access(user, documentId, 'create_version');
+    const row = await this.row(documentId);
+    const source = await this.loadSource(documentId);
+    if (!row?.pdfStorageKey || !source || row.pdfSourceHash !== sourceHash(row.engine, source)) {
+      throw new HttpError(
+        409,
+        'PDF ne odgovara trenutnom tekstu; prvo ga kompajlirajte',
+        'pdf_outdated',
+      );
+    }
+    return this.deps.storage.read(row.pdfStorageKey);
+  }
+}

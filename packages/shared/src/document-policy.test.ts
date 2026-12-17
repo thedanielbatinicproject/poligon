@@ -69,6 +69,12 @@ describe('documentPermissions', () => {
     expect(can('student', 'viewer').has('create_task')).toBe(false);
   });
 
+  it('everyone but viewers may compile the PDF', () => {
+    expect(can('student', 'editor', 'graded').has('render')).toBe(true);
+    expect(can('mentor', 'mentor').has('render')).toBe(true);
+    expect(can('student', 'viewer').has('render')).toBe(false);
+  });
+
   it('submit is only possible from draft or submitted', () => {
     expect(can('student', 'editor', 'under_review').has('submit')).toBe(false);
     expect(submitTransition('draft')).toBe('submitted');

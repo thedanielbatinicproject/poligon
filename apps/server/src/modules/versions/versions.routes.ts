@@ -3,10 +3,11 @@ import { createVersionRequestSchema } from '@poligon/shared';
 import { idParam } from '../../http/params.js';
 import { parseBody } from '../../http/validate.js';
 import { requireUser } from '../auth/middleware.js';
+import type { RenderService } from '../render/render.service.js';
 import type { VersionsService } from './versions.service.js';
 
 /** /api/documents/:id/versions */
-export function createVersionsRouter(versions: VersionsService): Router {
+export function createVersionsRouter(versions: VersionsService, render: RenderService): Router {
   const router = Router({ mergeParams: true });
   router.use(requireUser);
   const docId = (params: Record<string, unknown>) => idParam(params.id, 'id dokumenta');
@@ -17,8 +18,11 @@ export function createVersionsRouter(versions: VersionsService): Router {
   });
 
   router.post('/', async (req, res) => {
-    const { label } = parseBody(createVersionRequestSchema, req.body ?? {});
-    const version = await versions.create(res.locals.user!, docId(req.params), label);
+    const { label, withPdf } = parseBody(createVersionRequestSchema, req.body ?? {});
+    const id = docId(req.params);
+    // Permission is checked inside create(); reading the PDF first only costs a file read.
+    const pdf = withPdf ? await render.upToDatePdf(res.locals.user!, id) : undefined;
+    const version = await versions.create(res.locals.user!, id, label, pdf);
     res.status(201).json({ version });
   });
 

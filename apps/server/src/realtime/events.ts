@@ -1,14 +1,16 @@
 import { EventEmitter } from 'node:events';
-import type { Message } from '@poligon/shared';
+import type { DocumentRender, Message } from '@poligon/shared';
 
 /**
  * Things that happened which connected browsers should hear about. Services publish here; the
- * realtime layer (Socket.IO, phase 3) forwards each event to the users listed in `to`.
+ * realtime layer (Socket.IO, phase 3) forwards each event to the users listed in `to`, or to
+ * everyone who has the document open (`documentId`).
  */
 export type AppEvent =
   | { type: 'message.new'; to: number[]; message: Message }
   | { type: 'message.deleted'; to: number[]; message: Message }
-  | { type: 'message.read'; to: number[]; readerId: number; partnerId: number; upTo: number };
+  | { type: 'message.read'; to: number[]; readerId: number; partnerId: number; upTo: number }
+  | { type: 'render.updated'; documentId: number; render: DocumentRender };
 
 export class EventBus {
   private readonly emitter = new EventEmitter();

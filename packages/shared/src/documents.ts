@@ -26,6 +26,7 @@ export const documentActionSchema = z.enum([
   'change_status',
   'grade',
   'create_version',
+  'render',
   'create_task',
   'manage_tasks',
   'view_audit',
@@ -163,6 +164,8 @@ export type DocumentVersionDetail = z.infer<typeof documentVersionDetailSchema>;
 
 export const createVersionRequestSchema = z.object({
   label: z.string().trim().max(200).nullable().default(null),
+  /** Attach the current PDF (must match the current text: compile first). */
+  withPdf: z.boolean().default(false),
 });
 export type CreateVersionRequest = z.input<typeof createVersionRequestSchema>;
 

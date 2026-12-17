@@ -26,7 +26,7 @@ async function main(): Promise<void> {
   const storage = new FileStorage(config.storageDir);
   await storage.init();
 
-  const { app, sessionStore } = createApp({
+  const { app, sessionStore, render } = createApp({
     config,
     logger,
     db: database.db,
@@ -34,6 +34,10 @@ async function main(): Promise<void> {
     storage,
   });
   const server = http.createServer(app);
+  await render.recoverInterrupted();
+  void render.checkAvailability().then((ok) => {
+    if (ok) logger.info({ render: render.status().engine }, 'LaTeX rendering is available');
+  });
 
   const pruneTimer = setInterval(
     () => sessionStore.pruneExpired().catch((err) => logger.error({ err }, 'Session prune failed')),

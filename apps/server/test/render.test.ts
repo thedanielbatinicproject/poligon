@@ -1,0 +1,213 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { TexRunner, TexRunOptions } from '../src/render/tex-runner.js';
+import type { AppEvent } from '../src/realtime/events.js';
+import { createDocumentType, createUser, setupTestApp } from './helpers.js';
+
+const PDF = Buffer.from('%PDF-1.5\n% fake\n%%EOF\n');
+
+/** Pretends to be TeX: "\fail" in the text fails with a log; anything else makes a PDF. */
+class FakeTex implements TexRunner {
+  readonly description = 'fake';
+  runs: { engine: string; files: string[] }[] = [];
+  async available() {
+    return true;
+  }
+  async run({ workDir, jobName, engine }: TexRunOptions) {
+    const tex = await fs.readFile(path.join(workDir, `${jobName}.tex`), 'utf8');
+    this.runs.push({ engine, files: (await fs.readdir(workDir)).sort() });
+    if (tex.includes('\\fail')) {
+      await fs.writeFile(
+        path.join(workDir, `${jobName}.log`),
+        `./${jobName}.tex:3: Undefined control sequence.\nl.3 \\fail\n`,
+      );
+      return { exitCode: 12, timedOut: false, output: '' };
+    }
+    await fs.writeFile(path.join(workDir, `${jobName}.pdf`), PDF);
+    return { exitCode: 0, timedOut: false, output: '' };
+  }
+}
+
+const tex = new FakeTex();
+const t = setupTestApp({}, { texRunner: tex });
+
+async function setup() {
+  tex.runs = [];
+  const type = await createDocumentType(t);
+  const mentor = await createUser(t, 'mentor');
+  const student = await createUser(t, 'student');
+  const viewer = await createUser(t, 'student');
+  const doc = await mentor.agent
+    .post('/api/documents')
+    .send({ title: 'Rad', typeId: type.id, latexContent: '\\documentclass{article}' })
+    .expect(201);
+  const id = doc.body.document.id as number;
+  await mentor.agent
+    .post(`/api/documents/${id}/members`)
+    .send({ userId: student.user.id, role: 'editor' });
+  await mentor.agent
+    .post(`/api/documents/${id}/members`)
+    .send({ userId: viewer.user.id, role: 'viewer' });
+  return { id, mentor, student, viewer };
+}
+
+describe('rendering', () => {
+  it('compiles in the background, stores the PDF and reports it up to date', async () => {
+    const s = await setup();
+    const events: AppEvent[] = [];
+    const stop = t.events.subscribe((e) => events.push(e));
+    await s.student.agent.get(`/api/documents/${s.id}/pdf`).expect(404);
+
+    const started = await s.student.agent
+      .post(`/api/documents/${s.id}/render`)
+      .send({})
+      .expect(202);
+    expect(started.body.render).toMatchObject({ state: 'queued', engine: 'pdflatex' });
+    await t.render.idleForTests();
+    stop();
+
+    const status = await s.viewer.agent.get(`/api/documents/${s.id}/render`).expect(200);
+    expect(status.body.render).toMatchObject({
+      state: 'succeeded',
+      error: null,
+      hasPdf: true,
+      pdfUpToDate: true,
+    });
+    const pdf = await s.viewer.agent.get(`/api/documents/${s.id}/pdf`).buffer(true).expect(200);
+    expect(pdf.headers['content-type']).toBe('application/pdf');
+    expect(Buffer.compare(pdf.body as Buffer, PDF)).toBe(0);
+
+    const states = events
+      .filter((e) => e.type === 'render.updated')
+      .map((e) => (e.type === 'render.updated' ? e.render.state : null));
+    expect(states).toEqual(['queued', 'running', 'succeeded']);
+  });
+
+  it('does not recompile unchanged text; edits make the PDF outdated', async () => {
+    const s = await setup();
+    await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({});
+    await t.render.idleForTests();
+    const again = await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({}).expect(202);
+    expect(again.body.render.state).toBe('succeeded');
+    expect(tex.runs).toHaveLength(1);
+
+    await s.student.agent
+      .put(`/api/documents/${s.id}/content`)
+      .send({ latexContent: 'novo' })
+      .expect(204);
+    const status = await s.student.agent.get(`/api/documents/${s.id}/render`);
+    expect(status.body.render.pdfUpToDate).toBe(false);
+    // A different engine is a different PDF too.
+    await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({ engine: 'xelatex' });
+    await t.render.idleForTests();
+    expect(tex.runs.at(-1)!.engine).toBe('xelatex');
+  });
+
+  it('a failed compile keeps the previous PDF and reports the error with its line', async () => {
+    const s = await setup();
+    await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({});
+    await t.render.idleForTests();
+    await s.mentor.agent.put(`/api/documents/${s.id}/content`).send({ latexContent: 'x \\fail' });
+    await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({});
+    await t.render.idleForTests();
+
+    const status = await s.mentor.agent.get(`/api/documents/${s.id}/render`).expect(200);
+    expect(status.body.render).toMatchObject({
+      state: 'failed',
+      error: 'Undefined control sequence. — \\fail (linija 3)',
+      hasPdf: true,
+      pdfUpToDate: false,
+      diagnostics: [{ severity: 'error', file: null, line: 3 }],
+    });
+    await s.mentor.agent.get(`/api/documents/${s.id}/pdf`).expect(200);
+    const log = await s.mentor.agent.get(`/api/documents/${s.id}/render/log`).expect(200);
+    expect(log.text).toContain('Undefined control sequence');
+  });
+
+  it('copies the uploaded files next to the text, except reserved names', async () => {
+    const s = await setup();
+    await s.student.agent
+      .post(`/api/documents/${s.id}/files`)
+      .attach('file', Buffer.from('@misc{a}'), 'literatura.bib')
+      .expect(201);
+    await s.student.agent
+      .post(`/api/documents/${s.id}/files`)
+      .attach('file', Buffer.from('% hijack'), 'poligon-root.tex')
+      .expect(201);
+    await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({});
+    await t.render.idleForTests();
+    expect(tex.runs[0]!.files).toEqual(['literatura.bib', 'poligon-root.tex']);
+    const status = await s.mentor.agent.get(`/api/documents/${s.id}/render`);
+    expect(status.body.render.diagnostics).toContainEqual(
+      expect.objectContaining({ file: 'poligon-root.tex', severity: 'warning' }),
+    );
+  });
+
+  it('viewers read the PDF but cannot compile; outsiders see nothing', async () => {
+    const s = await setup();
+    const outsider = await createUser(t, 'student');
+    await s.viewer.agent.post(`/api/documents/${s.id}/render`).send({}).expect(403);
+    await outsider.agent.get(`/api/documents/${s.id}/render`).expect(404);
+    await outsider.agent.post(`/api/documents/${s.id}/render`).send({}).expect(404);
+    await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({ engine: 'tex' }).expect(400);
+  });
+
+  it('a version can carry the PDF only while it matches the text', async () => {
+    const s = await setup();
+    const outdated = await s.mentor.agent
+      .post(`/api/documents/${s.id}/versions`)
+      .send({ withPdf: true });
+    expect(outdated.status).toBe(409);
+    expect(outdated.body.error.code).toBe('pdf_outdated');
+
+    await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({});
+    await t.render.idleForTests();
+    const version = await s.mentor.agent
+      .post(`/api/documents/${s.id}/versions`)
+      .send({ label: 'Predano', withPdf: true })
+      .expect(201);
+    expect(version.body.version.hasPdf).toBe(true);
+    const pdf = await s.student.agent
+      .get(`/api/documents/${s.id}/versions/${version.body.version.id}/pdf`)
+      .buffer(true)
+      .expect(200);
+    expect(Buffer.compare(pdf.body as Buffer, PDF)).toBe(0);
+    // Students cannot save versions, with or without a PDF.
+    await s.student.agent
+      .post(`/api/documents/${s.id}/versions`)
+      .send({ withPdf: true })
+      .expect(403);
+  });
+
+  it('deleting the document removes its PDFs from disk', async () => {
+    const s = await setup();
+    await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({});
+    await t.render.idleForTests();
+    await s.mentor.agent
+      .post(`/api/documents/${s.id}/versions`)
+      .send({ withPdf: true })
+      .expect(201);
+    const count = async () => {
+      let n = 0;
+      for (const dir of await fs.readdir(t.storageDir))
+        n += (await fs.readdir(path.join(t.storageDir, dir))).length;
+      return n;
+    };
+    expect(await count()).toBe(2);
+    await s.mentor.agent.delete(`/api/documents/${s.id}`).expect(204);
+    expect(await count()).toBe(0);
+  });
+
+  it('admins see the render status', async () => {
+    const admin = await createUser(t, 'admin');
+    await t.render.checkAvailability();
+    const res = await admin.agent.get('/api/admin/system').expect(200);
+    expect(res.body.render).toMatchObject({
+      available: true,
+      engine: 'fake',
+      queued: 0,
+      running: 0,
+    });
+  });
+});

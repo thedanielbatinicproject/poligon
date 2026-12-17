@@ -11,8 +11,8 @@
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
 | **Faza** | 2: domenski moduli |
-| **Zadnje napravljeno** | 2.7 admin pregled (statistike, stanje sustava i diska, globalni audit log, sve sesije s opozivom); 140 testova |
-| **Sljedeći korak** | Faza 5 (render servis), jer playground (2.8) i PDF verzije ovise o njemu; zatim 2.8 i 2.9 |
+| **Zadnje napravljeno** | Faza 5: render servis (red, bwrap/prlimit/docker izolacija, latexmk, parser logova, keš po hashu izvora, PDF uz verziju); 160 testova |
+| **Sljedeći korak** | 2.8 playground i 2.9 (`/latex-content` se ne prenosi) |
 | **Blokirano na** | Ništa |
 
 ---
@@ -49,6 +49,7 @@ opći raspored) **ostaje**. Kod iznutra se gradi ispočetka, po fazama.
 | D20 | Datoteke se spremaju izvan web roota pod nasumičnim imenom (`STORAGE_DIR`), poslužuju se samo kroz provjeru dozvola, s `CSP: sandbox` i `nosniff`; inline se prikazuju samo slike i PDF | Popravlja javno dostupne PDF-ove iz v2 |
 | D21 | Zadaci na dokumentu vidljivi su svim članovima; dodaju ih owner, mentor i editor, owner i mentor uređuju i brišu sve, ostali samo svoje; osoba kojoj je zadatak dodijeljen smije ga samo zatvoriti ili otvoriti. Osobni zadaci (bez dokumenta) vide samo autor i osoba kojoj je dodijeljen; drugima ih dodjeljuju samo mentori i admini. Tko napusti dokument, gubi tamošnje dodjele | U v2 je svaki mentor mogao uređivati svačiji zadatak, a student nije vidio zadatke dokumenta koje nije sam napravio |
 | D22 | Poruke: svatko može pisati svakom aktivnom korisniku (30 poruka u minuti po korisniku); obrisana poruka ostaje kao oznaka „obrisano” bez teksta; „obriši razgovor” skriva povijest samo meni; onemogućenom računu se ne može pisati, ali povijest ostaje | Razgovor ostaje razumljiv obojici, a nitko ne može drugome izbrisati povijest |
+| D23 | Kompajliranje pokreću svi članovi osim viewera; PDF čitaju svi članovi. Izolacija u produkciji: `bwrap` + prlimit umjesto Dockera | Docker grupa je ekvivalent root pristupu; bwrap radi kao običan korisnik |
 
 ## Ciljana arhitektura
 
@@ -137,10 +138,11 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 - [ ] 4.11 Stanja učitavanja, prazna stanja i greške ujednačeni na svim stranicama
 
 ### Faza 5: LaTeX render servis
-- [ ] 5.1 Red za kompajliranje (pg-boss na Postgresu ili interni red s ograničenim paralelizmom); status se šalje preko Socket.IO
-- [ ] 5.2 Izolacija: `-no-shell-escape`, `openin_any=p`, `openout_any=p`, zaseban radni direktorij, vremensko ograničenje, limit memorije i CPU-a (systemd-run / prlimit / bubblewrap, ovisno o VPS-u)
-- [ ] 5.3 `latexmk` (više prolaza, bibliografija), čitljivo parsiran log s greškama i poveznicama na linije u editoru
-- [ ] 5.4 Keširanje: isti sadržaj daje isti PDF bez ponovnog kompajliranja
+- [x] 5.1 Interni red s ograničenim paralelizmom (`RENDER_CONCURRENCY`) i spajanjem zahtjeva po dokumentu (najviše jedan koji radi i jedan koji čeka); status ide na `EventBus` (`render.updated`), Socket.IO ga prosljeđuje u fazi 3
+- [x] 5.2 Izolacija: `-no-shell-escape`, `openin_any=p`, `openout_any=p` (kroz varijable okoline, jače od `texmf.cnf`), `latexmk -norc`, zaseban radni direktorij, ubijanje cijele grupe procesa na timeout, prlimit (memorija, CPU, veličina datoteka) i `bwrap` (bez mreže, vlastiti pid/user namespace, sustav samo za čitanje); testovi s pravim latexmk-om
+  - [ ] 5.2a Na VPS-u: instalirati `bubblewrap`, postaviti `RENDER_SANDBOX=bwrap`, `RENDER_TEX_BIN_DIR` i `RENDER_TEXLIVE_DIR` te provjeriti kompajliranje
+- [x] 5.3 `latexmk` (više prolaza, bibliografija; pdflatex, xelatex, lualatex), log parsiran u greške i upozorenja s linijom, cijeli log dostupan zasebno
+- [x] 5.4 Keširanje: hash (engine + tekst + datoteke); isti izvor ne kompajlira se ponovno, neuspjeh ne briše zadnji dobar PDF; verzija može spremiti PDF samo ako odgovara tekstu
 
 ### Faza 6: migracija podataka i prelazak u produkciju
 - [ ] 6.1 Skripta MySQL → Postgres (korisnici, dokumenti, verzije, zadaci, poruke, audit log); provjera na kopiji baze
@@ -234,3 +236,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-17 | Faza 2.5: zadaci (dokument i osobni), pravila `create_task` i `manage_tasks`, filtri za kalendar; 127 testova |
 | 2026-12-17 | Faza 2.6: izravne poruke, `conversation_clears`, `EventBus`; 135 testova |
 | 2026-12-17 | Faza 2.7: admin pregled; vlasnik rekao da se faze nastavljaju bez pitanja dok god ne treba ništa na VPS-u |
+| 2026-12-17 | Faza 5 (prije 2.8, jer playground ovisi o njoj): render servis, sandbox testovi s pravim TeX-om, TeX u CI-ju |

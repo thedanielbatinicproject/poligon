@@ -23,6 +23,7 @@ const ALL_ACTIONS: readonly DocumentAction[] = [
   'change_status',
   'grade',
   'create_version',
+  'render',
   'create_task',
   'manage_tasks',
   'view_audit',
@@ -41,6 +42,8 @@ const ALL_ACTIONS: readonly DocumentAction[] = [
  *   the text is read-only once the document is finished or graded
  * - viewer: read only
  *
+ * Rendering (compiling the PDF) is open to everyone but viewers, who only read the last PDF.
+ *
  * Tasks: owners, mentors and editors add tasks (create_task); owners and mentors edit and delete
  * anyone's task on the document (manage_tasks). Everyone else edits only the tasks they created.
  */
@@ -58,18 +61,19 @@ export function documentPermissions(
   switch (subject.memberRole) {
     case 'owner':
       add('view', 'edit_content', 'edit_abstract', 'edit_details', 'manage_members');
-      add('change_status', 'create_version', 'create_task', 'manage_tasks', 'view_audit', 'delete');
+      add('change_status', 'create_version', 'render', 'create_task', 'manage_tasks');
+      add('view_audit', 'delete');
       if (submittable) add('submit');
       if (canGrade) add('grade');
       break;
     case 'mentor':
       add('view', 'edit_content', 'edit_abstract', 'edit_details', 'change_status');
-      add('create_version', 'create_task', 'manage_tasks', 'view_audit');
+      add('create_version', 'render', 'create_task', 'manage_tasks', 'view_audit');
       if (submittable) add('submit');
       if (canGrade) add('grade');
       break;
     case 'editor':
-      add('view', 'create_task');
+      add('view', 'render', 'create_task');
       if (!LOCKED_FOR_EDITORS.includes(status)) add('edit_content', 'edit_abstract');
       if (submittable) add('submit');
       break;

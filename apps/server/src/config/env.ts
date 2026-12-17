@@ -47,6 +47,21 @@ const envSchema = z
 
     GOOGLE_CLIENT_ID: optionalString,
     GOOGLE_CLIENT_SECRET: optionalString,
+
+    /**
+     * How TeX is isolated. bwrap (recommended in production): unprivileged namespaces, no
+     * network, read-only system, plus resource limits. docker: same idea, but the app user
+     * must be allowed to use docker. prlimit: resource limits only. none: development.
+     */
+    RENDER_SANDBOX: z.enum(['bwrap', 'docker', 'prlimit', 'none']).default('prlimit'),
+    /** Directory with the TeX binaries (e.g. <texlive>/bin/x86_64-linux); default: from PATH. */
+    RENDER_TEX_BIN_DIR: optionalString,
+    /** docker sandbox: image to run in and the TeX Live installation mounted read-only into it. */
+    RENDER_DOCKER_IMAGE: z.string().default('debian:bookworm-slim'),
+    RENDER_TEXLIVE_DIR: optionalString,
+    RENDER_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(600).default(90),
+    RENDER_MEMORY_MB: z.coerce.number().int().min(128).max(8192).default(1024),
+    RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== 'production') return;
@@ -66,6 +81,15 @@ const envSchema = z
     }
     if (!env.MAIL_HOST) {
       ctx.addIssue({ code: 'custom', path: ['MAIL_HOST'], message: 'required in production' });
+    }
+  })
+  .superRefine((env, ctx) => {
+    if (env.RENDER_SANDBOX === 'docker' && !(env.RENDER_TEXLIVE_DIR && env.RENDER_TEX_BIN_DIR)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RENDER_TEXLIVE_DIR'],
+        message: 'the docker sandbox needs RENDER_TEXLIVE_DIR and RENDER_TEX_BIN_DIR',
+      });
     }
   });
 
@@ -104,7 +128,18 @@ export type AppConfig = {
   mail: { from: string; smtp: MailConfig | null };
   /** null when Google login is not configured. */
   google: GoogleConfig | null;
+  render: RenderConfig;
   version: string;
+};
+
+export type RenderConfig = {
+  sandbox: 'bwrap' | 'docker' | 'prlimit' | 'none';
+  texBinDir: string | null;
+  dockerImage: string;
+  texliveDir: string | null;
+  timeoutMs: number;
+  memoryBytes: number;
+  concurrency: number;
 };
 
 export class ConfigError extends Error {
@@ -167,6 +202,15 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
             redirectUri: `${publicUrl}/api/auth/google/callback`,
           }
         : null,
+    render: {
+      sandbox: env.RENDER_SANDBOX,
+      texBinDir: env.RENDER_TEX_BIN_DIR ?? null,
+      dockerImage: env.RENDER_DOCKER_IMAGE,
+      texliveDir: env.RENDER_TEXLIVE_DIR ?? null,
+      timeoutMs: env.RENDER_TIMEOUT_SECONDS * 1000,
+      memoryBytes: env.RENDER_MEMORY_MB * 1024 * 1024,
+      concurrency: env.RENDER_CONCURRENCY,
+    },
     version: source.npm_package_version ?? '3.0.0-dev',
   };
 }

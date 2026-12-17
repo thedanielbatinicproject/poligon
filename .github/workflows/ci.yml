@@ -35,6 +35,12 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # A small TeX installation so the sandbox tests (no shell escape, no reading or writing
+      # outside the working directory) run against the real latexmk.
+      - name: Install TeX
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends texlive-latex-base latexmk bubblewrap
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm typecheck

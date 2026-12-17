@@ -8,6 +8,7 @@ import { pino } from 'pino';
 import request from 'supertest';
 import { afterAll, beforeEach } from 'vitest';
 import { createApp } from '../src/app.js';
+import type { TexRunner } from '../src/render/tex-runner.js';
 import { loadConfig, type AppConfig } from '../src/config/env.js';
 import { createDatabase } from '../src/db/client.js';
 import { MemoryMailer } from '../src/mail/mailer.js';
@@ -23,7 +24,7 @@ export const ORIGIN = 'http://localhost:5173';
  */
 export function setupTestApp(
   env: Record<string, string> = {},
-  extra: { googleClient?: GoogleOidcClient } = {},
+  extra: { googleClient?: GoogleOidcClient; texRunner?: TexRunner } = {},
 ) {
   const distDir = fs.mkdtempSync(path.join(os.tmpdir(), 'poligon-web-'));
   fs.writeFileSync(path.join(distDir, 'index.html'), '<!doctype html><title>Poligon</title>');
