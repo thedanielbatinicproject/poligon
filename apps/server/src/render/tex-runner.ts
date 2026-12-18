@@ -133,12 +133,19 @@ export class LocalTexRunner implements TexRunner {
       { cwd: warmup, env, timeoutMs: 10 * 60_000 },
     ).catch(() => null);
     await fs.rm(warmup, { recursive: true, force: true });
-    // Older versions of the cache go; this one replaces them.
+    // Older versions of the cache go, and builds of processes that are gone; another process
+    // (the service, or the benchmark) may be building at the same time.
     for (const entry of await fs.readdir(root)) {
-      if (path.join(root, entry) !== building) {
-        await fs.rm(path.join(root, entry), { recursive: true, force: true });
-      }
+      const pid = /^building-(\d+)$/.exec(entry)?.[1];
+      if (entry === FONT_CACHE_VERSION || (pid && processAlive(Number(pid)))) continue;
+      await fs.rm(path.join(root, entry), { recursive: true, force: true });
     }
+    if (await exists(path.join(ready, FONT_NAMES_DIR))) {
+      // The other process finished first; its cache is as good as this one.
+      await fs.rm(building, { recursive: true, force: true });
+      return ready;
+    }
+    await fs.rm(ready, { recursive: true, force: true });
     await fs.rename(building, ready);
     return ready;
   }
@@ -325,6 +332,15 @@ const FONT_WARMUP_TEX = String.raw`\documentclass{article}
 \at{5}\at{6}\at{7}\at{8}\at{9}\at{10}\at{10.95}\at{12}\at{14.4}\at{17.28}\at{20.74}\at{24.88}
 \end{document}
 `;
+
+function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
 
 function exists(p: string): Promise<boolean> {
   return fs.access(p).then(
