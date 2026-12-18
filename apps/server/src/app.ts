@@ -154,6 +154,7 @@ export function createApp({
     const body: HealthResponse = {
       status: 'ok',
       version: config.version,
+      revision: config.revision,
       uptimeSeconds: Math.round(process.uptime()),
     };
     res.json(body);

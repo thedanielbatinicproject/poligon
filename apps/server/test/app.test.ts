@@ -12,6 +12,10 @@ describe('API', () => {
     expect(healthResponseSchema.parse(res.body).status).toBe('ok');
   });
 
+  it('the running revision comes from APP_REVISION', () => {
+    expect(loadConfig({ NODE_ENV: 'test', APP_REVISION: 'abc123\n' }).revision).toBe('abc123');
+  });
+
   it('unknown API routes return JSON 404, not the SPA', async () => {
     const res = await request(app).get('/api/does-not-exist').expect(404);
     expect(res.body.error.code).toBe('not_found');

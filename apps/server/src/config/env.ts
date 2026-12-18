@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 const DEV_SESSION_SECRET = 'development-only-session-secret-change-me-0000';
@@ -133,6 +135,8 @@ export type AppConfig = {
   render: RenderConfig;
   playgroundDailyLimit: number;
   version: string;
+  /** Commit of the running release (APP_REVISION, or the REVISION file a deploy writes). */
+  revision: string | null;
 };
 
 export type RenderConfig = {
@@ -216,5 +220,17 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     playgroundDailyLimit: env.PLAYGROUND_DAILY_LIMIT,
     version: source.npm_package_version ?? '3.0.0-dev',
+    revision: source.APP_REVISION?.trim() || readRevisionFile(),
   };
+}
+
+/** deploy.sh writes REVISION at the repository root of each release. */
+function readRevisionFile(): string | null {
+  // src/config and dist/config are both three levels below the repository root.
+  const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../REVISION');
+  try {
+    return fs.readFileSync(file, 'utf8').trim() || null;
+  } catch {
+    return null;
+  }
 }

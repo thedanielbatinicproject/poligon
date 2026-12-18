@@ -1,9 +1,11 @@
-# Poligon Backend & Frontend Documentation
+# Dokumentacija
 
-Welcome to the documentation for the Poligon web application. For a list of all technologies and general project info, see [generalInfo.md](./generalInfo.md).
+**v3** (trenutna):
 
-For a detailed overview of the database architecture and table structure, please refer to the following documentation: [poligonDatabase.md](./poligonDatabase.md)
+- [v3/ARCHITECTURE.md](v3/ARCHITECTURE.md): kako je sustav složen, dozvole, live uređivanje, render, pregled API-ja
+- [v3/DEPLOY.md](v3/DEPLOY.md): postavljanje na VPS, automatski deploy, prelazak s v2
+- [v3/ROADMAP.md](v3/ROADMAP.md): plan i stanje rehaula
 
-For a complete overview of backend API routes and usage, see [apiInfo.md](./apiInfo.md)
+**v2** (stara verzija, u `legacy/`; samo kao referenca):
 
-For an overview of how frontend works, see [frontendInfo.md](./frontendInfo.md)
+- [generalInfo.md](./generalInfo.md), [poligonDatabase.md](./poligonDatabase.md), [apiInfo.md](./apiInfo.md), [frontendInfo.md](./frontendInfo.md)

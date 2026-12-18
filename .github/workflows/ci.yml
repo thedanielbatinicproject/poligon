@@ -43,6 +43,8 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends texlive-latex-base latexmk bubblewrap
       - run: pnpm lint
       - run: pnpm format:check
+      - name: Check deploy scripts
+        run: shellcheck deploy/*.sh
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build

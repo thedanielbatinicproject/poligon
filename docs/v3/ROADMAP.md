@@ -11,9 +11,9 @@
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
 | **Faza** | 6: migracija i deploy |
-| **Zadnje napravljeno** | Faza 6.1 i 6.2: migracija v2 → v3 (`pnpm --filter @poligon/server migrate:v2`), s datotekama, PDF-ovima verzija i živim tekstom iz LevelDB-a; provjereno na pravom MariaDB-u; 190 testova |
-| **Sljedeći korak** | Faza 6.3 i 6.3a: deploy skripta i GitHub Actions deploy; zatim 6.3b (nginx) i 6.5 (dokumentacija) |
-| **Blokirano na** | Ništa |
+| **Zadnje napravljeno** | Faza 6: migracija v2 → v3, deploy skripta (releases, health check, automatski povratak), ograničeni SSH ulaz, GitHub deploy workflow, systemd i nginx konfiguracija, dokumentacija (`docs/v3/DEPLOY.md`, `ARCHITECTURE.md`); deploy isproban lokalno; 191 test |
+| **Sljedeći korak** | Vlasnik na VPS-u: postavljanje po `docs/v3/DEPLOY.md` (korisnik, baza, `.env`, servis, deploy ključ, nginx), staging i migracija (6.4), prebacivanje `main` grane (6.3c). Nakon prelaska: faza 7 |
+| **Blokirano na** | Radnje na VPS-u i u GitHub postavkama (popis: „Na VPS-u” niže) |
 
 ---
 
@@ -155,12 +155,22 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
   - Na VPS-u **prije** gašenja starog socket servisa: zaustaviti ga (LevelDB smije otvoriti samo jedan proces), pa pokrenuti migraciju s `V2_YJS_DIR`
   - Provjeriti zonu v2 MySQL-a (`V2_TIMEZONE`, zadano `Europe/Zagreb`)
 - [x] 6.2 Migracija datoteka u novu strukturu uploadova (dio 6.1: provjera sadržaja kao kod uploada, preimenovanje sudara imena uz ispravak referenci u tekstu)
-- [ ] 6.3 Deploy skripta na VPS-u: svaki deploy u novi `releases/<commit>` direktorij, `pnpm install --frozen-lockfile`, build, migracije baze, prebacivanje `current` symlinka, restart, health check, automatski povratak na prethodnu verziju ako health check padne
-- [ ] 6.3a GitHub Actions workflow: na push na `main` CI, zatim deploy (SSH s ograničenim deploy ključem koji smije pokrenuti samo deploy skriptu, ili aaPanel webhook)
-- [ ] 6.3b aaPanel/nginx vhost: jedna domena, proxy na Node port, WebSocket upgrade za `/yjs` i `/socket.io`; poddomena za socket više ne treba
-- [ ] 6.3c `main` grana: trenutno je stara povijest bez zajedničkog pretka sa `scalable-branch`; pri prelasku `main` postaje v3 (staru povijest sačuvati kao tag ili granu)
-- [ ] 6.4 Probni rad na poddomeni (npr. staging), zatim prelazak s v2 na v3 i plan povratka ako nešto pukne
-- [ ] 6.5 Ažurirati `docs/` (API, arhitektura, deploy)
+- [x] 6.3 Deploy skripta na VPS-u (`deploy/deploy.sh`): svaki deploy u novi `releases/<commit>` direktorij, `pnpm install --frozen-lockfile`, build, migracije baze, prebacivanje `current` symlinka, restart, health check, automatski povratak na prethodnu verziju ako health check padne
+- [x] 6.3a GitHub Actions workflow (`.github/workflows/deploy.yml`, uključuje se varijablom `DEPLOY_ENABLED`; ključ smije samo `deploy <sha>` kroz `deploy/ssh-entry.sh`): na push na `main` CI, zatim deploy (SSH s ograničenim deploy ključem koji smije pokrenuti samo deploy skriptu, ili aaPanel webhook)
+- [x] 6.3b aaPanel/nginx vhost (`deploy/nginx.conf`): jedna domena, proxy na Node port, WebSocket upgrade za `/yjs` i `/socket.io`; poddomena za socket više ne treba
+- [ ] 6.3c `main` grana (naredbe u DEPLOY.md, korak 8; radi vlasnik jer je force push na `main`; zadana grana mora postati `main` da bi se deploy workflow pokretao): trenutno je stara povijest bez zajedničkog pretka sa `scalable-branch`; pri prelasku `main` postaje v3 (staru povijest sačuvati kao tag ili granu)
+- [ ] 6.4 (plan u DEPLOY.md, „Prelazak s v2 na v3”) Probni rad na poddomeni (npr. staging), zatim prelazak s v2 na v3 i plan povratka ako nešto pukne
+  - Isprobano lokalno: prvi deploy, neuspjeli deploy (automatski povratak i brisanje neuspjele verzije), nepoznat commit, ručni `--rollback`, odbijene naredbe kroz SSH ulaz; health check traži baš novi commit (`revision` u `/api/health`)
+- [x] 6.5 Ažurirati `docs/` (API, arhitektura, deploy): `docs/v3/ARCHITECTURE.md`, `docs/v3/DEPLOY.md`; stari dokumenti označeni kao v2
+
+### Na VPS-u (radi vlasnik)
+- [ ] 1.5a Google OAuth klijent; `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` u `.env`
+- [ ] 5.2a `bubblewrap`, `RENDER_SANDBOX=bwrap`, `RENDER_TEX_BIN_DIR`, `RENDER_TEXLIVE_DIR`
+- [ ] Postavljanje po `docs/v3/DEPLOY.md` (koraci 1–7)
+- [ ] Zona v2 MySQL-a (`SELECT @@global.time_zone, NOW(), UTC_TIMESTAMP();`) za `V2_TIMEZONE`
+- [ ] 6.4 staging, migracija, prebacivanje; tek nakon migracije ugasiti stari socket servis (3.5)
+- [ ] 6.3c `main` grana i zadana grana u GitHubu, zatim `DEPLOY_ENABLED=true`
+- [ ] Zatvoriti vanjske portove baza i alata; počistiti stare logove
 
 ### Faza 7: Poligon+ (u smjeru Overleafa, nakon stabilnog v3)
 - [ ] Projekti s više datoteka (stablo datoteka, `\input`/`\include`, slike, `.bib`)
@@ -249,3 +259,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-17 | Faza 3: realtime u glavnom servisu (Yjs + Socket.IO), testovi s pravim y-websocket i socket.io klijentima |
 | 2026-12-17 | Faza 4: novi frontend; ispravljeno: flush Yjs teksta prije rendera/verzije, početni sadržaj editora, sažetak greške iz tuđeg paketa; 182 testa |
 | 2026-12-18 | Faza 6.1 i 6.2: migracija v2 → v3 s datotekama i LevelDB tekstom; provjera na MariaDB-u sa v2 shemom; 190 testova |
+| 2026-12-18 | Faza 6.3–6.5: deploy skripta, SSH ulaz, deploy workflow, systemd, nginx, dokumentacija; `revision` u health checku; shellcheck u CI-ju |

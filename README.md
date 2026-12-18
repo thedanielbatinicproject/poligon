@@ -12,6 +12,7 @@ Collaborative LaTeX platform for academic documents.
 | `apps/server`     | Node + Express API; serves the built frontend and realtime endpoints  |
 | `apps/web`        | React + Vite frontend                                                 |
 | `packages/shared` | Types and validation schemas shared by server and web                 |
+| `deploy/`         | Deploy script, restricted SSH entry, systemd unit, nginx config       |
 | `legacy/`         | v2 code, kept as reference during the rewrite                         |
 
 ## Development
@@ -34,3 +35,7 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 
 `pnpm build` builds everything; `pnpm start` runs a single process that serves the API and the
 frontend from `apps/web/dist`. The server binds to `127.0.0.1` and is meant to sit behind nginx.
+
+Every push to `main` that passes CI is deployed by `deploy/deploy.sh` (atomic release switch,
+database migrations, health check, automatic rollback). Setup: [`docs/v3/DEPLOY.md`](docs/v3/DEPLOY.md);
+architecture: [`docs/v3/ARCHITECTURE.md`](docs/v3/ARCHITECTURE.md).

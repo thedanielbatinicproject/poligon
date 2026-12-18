@@ -1,0 +1,28 @@
+# systemd unit for the Poligon server. Copy to /etc/systemd/system/poligon.service, replace
+# /srv/poligon and the user with your own, then: systemctl daemon-reload && systemctl enable --now poligon
+[Unit]
+Description=Poligon (API, web app, realtime)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=poligon
+Group=poligon
+# "current" is a symlink; systemd resolves it on every start, so a restart picks up a new release.
+WorkingDirectory=/srv/poligon/current/apps/server
+ExecStart=/usr/bin/env node --env-file=.env dist/index.js
+Environment=NODE_ENV=production
+Restart=on-failure
+RestartSec=3
+# The server stops accepting connections, closes realtime rooms (saving their text) and waits
+# for running renders before it exits.
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+PrivateTmp=true
+ProtectSystem=full
+# Not NoNewPrivileges: on some distributions bubblewrap (the LaTeX sandbox) is setuid.
+
+[Install]
+WantedBy=multi-user.target
