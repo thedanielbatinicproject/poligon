@@ -1,7 +1,8 @@
-import { lazy, Suspense } from 'react';
-import { Navigate, Outlet, useLocation } from 'react-router';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router';
 import type { UserRole } from '@poligon/shared';
-import { useRouteMemory } from '../lib/preferences';
+import { safeNext } from '../lib/navigation';
+import { returnRoute, useRouteMemory } from '../lib/preferences';
 import { useSession } from '../lib/session';
 import { Loading } from '../ui/states';
 import { Footer } from './Footer';
@@ -53,9 +54,26 @@ export function RequireUser({ roles }: { roles?: UserRole[] }) {
   return <Outlet />;
 }
 
-/** Login and registration pages redirect away once signed in. */
+/**
+ * Login and registration pages redirect away once signed in: to ?next= when given, otherwise
+ * back to the page the user was on last time (see returnRoute).
+ */
 export function GuestOnly() {
   const { user } = useSession();
-  if (user) return <Navigate to="/documents" replace />;
+  const [params] = useSearchParams();
+  if (user) return <AfterSignIn next={params.get('next')} />;
   return <Outlet />;
+}
+
+function AfterSignIn({ next }: { next: string | null }) {
+  const [target, setTarget] = useState<string | null>(next ? safeNext(next) : null);
+  useEffect(() => {
+    if (target) return;
+    let live = true;
+    void returnRoute().then((t) => live && setTarget(t));
+    return () => {
+      live = false;
+    };
+  }, [target]);
+  return target ? <Navigate to={target} replace /> : <Loading />;
 }

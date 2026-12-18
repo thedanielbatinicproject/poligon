@@ -87,6 +87,10 @@ TeX Live je već na serveru; u `.env` idu `RENDER_SANDBOX=bwrap`, `RENDER_TEX_BI
 `pdflatex`) i `RENDER_TEXLIVE_DIR` (korijen instalacije). Provjera nakon prvog deploya:
 Admin → Pregled, odjeljak Sustav, mora pisati „latexmk (bwrap)”.
 
+Za LuaLaTeX servis pri pokretanju sam izgradi bazu imena fontova (`luaotfload-tool --update`) u
+`STORAGE_DIR/cache/luaotfload`. Prvi put to traje nekoliko minuta; dok ne završi, LuaLaTeX je spor
+kao da cachea nema. Nakon instalacije novih fontova obriši taj direktorij i restartaj servis.
+
 ### 4. Konfiguracija
 
 ```bash

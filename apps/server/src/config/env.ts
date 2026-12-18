@@ -147,6 +147,8 @@ export type RenderConfig = {
   timeoutMs: number;
   memoryBytes: number;
   concurrency: number;
+  /** Where luaotfload's font names database is built once and kept (null: never). */
+  fontCacheDir: string | null;
 };
 
 export class ConfigError extends Error {
@@ -217,6 +219,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       timeoutMs: env.RENDER_TIMEOUT_SECONDS * 1000,
       memoryBytes: env.RENDER_MEMORY_MB * 1024 * 1024,
       concurrency: env.RENDER_CONCURRENCY,
+      fontCacheDir: path.join(path.resolve(process.cwd(), env.STORAGE_DIR), 'cache', 'luaotfload'),
     },
     playgroundDailyLimit: env.PLAYGROUND_DAILY_LIMIT,
     version: source.npm_package_version ?? '3.0.0-dev',

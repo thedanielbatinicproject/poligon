@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { TexEngine } from '@poligon/shared';
 import type { RenderConfig } from '../config/env.js';
@@ -55,6 +56,8 @@ export function texEnvironment(
     LANG: 'C.UTF-8',
     TEXMFOUTPUT: workDir,
     TEXMFVAR: path.join(workDir, '.texmf-var'),
+    // luaotfload writes its caches to the first writable entry here; never the system's.
+    TEXMFCACHE: path.join(workDir, '.texmf-var'),
     openin_any: isolated ? 'r' : 'p',
     openout_any: 'p',
     shell_escape: 'f',
@@ -76,7 +79,65 @@ export function latexmkArgs(engine: TexEngine, jobName: string): string[] {
  * root, TeX Live mounted read-only, memory/CPU/process limits) or under prlimit.
  */
 export class LocalTexRunner implements TexRunner {
+  private fontCache: Promise<string | null> | null = null;
+  private fontCacheReady: string | null = null;
+
   constructor(private readonly config: RenderConfig) {}
+
+  /**
+   * LuaLaTeX looks for its font names database only in its writable cache, which is the fresh
+   * working directory of each compile, so it rescanned every font in TeX Live each time
+   * (minutes on a full installation). The database is built once here, by the server itself,
+   * outside the sandbox and without any user document, and each compile gets its own copy:
+   * a shared writable cache would let one document plant Lua code for the next.
+   */
+  prepareFontCache(): Promise<string | null> {
+    this.fontCache ??= this.buildFontCache()
+      .catch(() => null)
+      .then((dir) => (this.fontCacheReady = dir));
+    return this.fontCache;
+  }
+
+  private async buildFontCache(): Promise<string | null> {
+    const root = this.config.fontCacheDir;
+    if (!root) return null;
+    const ready = path.join(root, 'texmf-var');
+    if (await exists(path.join(ready, FONT_NAMES_DIR))) return ready;
+    const building = path.join(root, `building-${process.pid}`);
+    await fs.rm(building, { recursive: true, force: true });
+    await fs.mkdir(building, { recursive: true });
+    const result = await runProcess(this.bin('luaotfload-tool'), ['--update'], {
+      cwd: building,
+      env: {
+        PATH: texEnvironment(building, this.config.texBinDir).PATH!,
+        HOME: building,
+        LANG: 'C.UTF-8',
+        TEXMFVAR: building,
+        TEXMFCACHE: building,
+      },
+      timeoutMs: 30 * 60_000,
+    });
+    if (result.exitCode !== 0 || !(await exists(path.join(building, FONT_NAMES_DIR)))) {
+      await fs.rm(building, { recursive: true, force: true });
+      return null;
+    }
+    await fs.rm(ready, { recursive: true, force: true });
+    await fs.rename(building, ready);
+    return ready;
+  }
+
+  /** Give a LuaLaTeX compile its own copy of the font names database, if it is built yet. */
+  private async copyFontCache(workDir: string): Promise<void> {
+    void this.prepareFontCache();
+    if (!this.fontCacheReady) return;
+    await fs
+      .cp(
+        path.join(this.fontCacheReady, FONT_NAMES_DIR),
+        path.join(workDir, '.texmf-var', FONT_NAMES_DIR),
+        { recursive: true },
+      )
+      .catch(() => {});
+  }
 
   get description(): string {
     return `latexmk (${this.config.sandbox})`;
@@ -87,6 +148,12 @@ export class LocalTexRunner implements TexRunner {
   }
 
   async available(): Promise<boolean> {
+    const ok = await this.probe();
+    if (ok) void this.prepareFontCache();
+    return ok;
+  }
+
+  private async probe(): Promise<boolean> {
     if (this.config.sandbox === 'bwrap') {
       const bwrap = await runProcess('bwrap', ['--ro-bind', '/', '/', '--unshare-all', 'true'], {
         cwd: process.cwd(),
@@ -142,7 +209,17 @@ export class LocalTexRunner implements TexRunner {
     ];
   }
 
-  run({ workDir, jobName, engine, timeoutMs }: TexRunOptions): Promise<TexRunResult> {
+  async run(options: TexRunOptions): Promise<TexRunResult> {
+    if (options.engine === 'lualatex') await this.copyFontCache(options.workDir);
+    return this.runLatexmk(options);
+  }
+
+  private runLatexmk({
+    workDir,
+    jobName,
+    engine,
+    timeoutMs,
+  }: TexRunOptions): Promise<TexRunResult> {
     const { sandbox, memoryBytes } = this.config;
     const env = texEnvironment(
       workDir,
@@ -159,6 +236,7 @@ export class LocalTexRunner implements TexRunner {
         HOME: '/work',
         TEXMFOUTPUT: '/work',
         TEXMFVAR: '/work/.texmf-var',
+        TEXMFCACHE: '/work/.texmf-var',
       };
       const args = [
         'run',
@@ -209,6 +287,16 @@ export class LocalTexRunner implements TexRunner {
     const command = sandbox === 'prlimit' ? [...limited, ...latexmk] : latexmk;
     return runProcess(command[0]!, command.slice(1), { cwd: workDir, env, timeoutMs });
   }
+}
+
+/** Where luaotfload keeps its font names database, under a TEXMFCACHE directory. */
+const FONT_NAMES_DIR = 'luatex-cache/generic/names';
+
+function exists(p: string): Promise<boolean> {
+  return fs.access(p).then(
+    () => true,
+    () => false,
+  );
 }
 
 /** System paths TeX needs, mounted read-only (missing ones are skipped). */

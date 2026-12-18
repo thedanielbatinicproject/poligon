@@ -1,3 +1,4 @@
+import fsSync from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -45,6 +46,7 @@ const runner = new LocalTexRunner({
   timeoutMs: 60_000,
   memoryBytes: 1024 * 1024 * 1024,
   concurrency: 1,
+  fontCacheDir: fsSync.mkdtempSync(path.join(os.tmpdir(), 'poligon-font-cache-')),
 });
 
 let dir: string;
@@ -137,6 +139,21 @@ describe.skipIf(!hasLatexmk())(`TeX sandbox (real latexmk, ${sandbox})`, () => {
       expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     },
     120_000,
+  );
+
+  it.runIf(hasLualatex())(
+    'LuaLaTeX reuses the font names database built once by the server',
+    async () => {
+      const cache = await runner.prepareFontCache();
+      expect(cache).not.toBeNull();
+      const r = await compile('x', 'lualatex', '\\usepackage{fontspec}\n');
+      expect(r.exitCode).toBe(0);
+      // Not rebuilt: the compile's database is byte for byte the one the server built.
+      const names = 'luatex-cache/generic/names/luaotfload-names.luc.gz';
+      const used = await fs.readFile(path.join(dir, '.texmf-var', names));
+      expect(used.equals(await fs.readFile(path.join(cache!, names)))).toBe(true);
+    },
+    600_000,
   );
 
   it('does not write files outside the working directory', async () => {

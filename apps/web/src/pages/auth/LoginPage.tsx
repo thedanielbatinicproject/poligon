@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import type { CurrentUser } from '@poligon/shared';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
@@ -9,12 +9,10 @@ import { Button } from '../../ui/Button';
 import { TextField } from '../../ui/Field';
 import { GoogleIcon } from '../../ui/icons';
 import { AuthCard } from './AuthCard';
-import { safeNext } from '../../lib/navigation';
 
 export default function LoginPage() {
   const { t } = useI18n();
   const { providers, setUser } = useSession();
-  const navigate = useNavigate();
   const [params] = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,7 +26,6 @@ export default function LoginPage() {
     try {
       const { user } = await api.post<{ user: CurrentUser }>('/auth/login', { email, password });
       setUser(user);
-      navigate(safeNext(params.get('next')), { replace: true });
     } catch (err) {
       setError(errorText(err));
     } finally {

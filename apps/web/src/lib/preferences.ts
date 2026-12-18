@@ -21,6 +21,24 @@ export function isRememberedRoute(path: string): boolean {
   return path.startsWith('/') && !path.startsWith('//') && REMEMBERED.test(path);
 }
 
+/**
+ * Where to go right after signing in without a ?next=: the page the user was on last time,
+ * but a document only if it still exists and they may still open it.
+ */
+export async function returnRoute(): Promise<string> {
+  const fallback = '/documents';
+  try {
+    const { preferences } = await api.get<{ preferences: UserPreferences }>(PATH);
+    const target = preferences.lastRoute;
+    if (!target || target === '/' || !isRememberedRoute(target)) return fallback;
+    const doc = /^\/documents\/(\d+)(?:[/?]|$)/.exec(target);
+    if (doc) await api.get(`/documents/${doc[1]}`);
+    return target;
+  } catch {
+    return fallback;
+  }
+}
+
 /** The path the page was loaded with, before any client-side navigation. */
 const initialPath = window.location.pathname;
 let restoreDecided = false;
