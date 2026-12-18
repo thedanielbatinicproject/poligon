@@ -36,17 +36,26 @@ const ENGINE_FLAGS: Record<TexEngine, { mode: string; option: string; binary: st
 
 /**
  * Environment for TeX. kpathsea reads these variables before texmf.cnf, so they win over the
- * system configuration: no shell escape, no reading or writing outside the working directory
- * (paranoid mode), unwrapped log lines for the parser.
+ * system configuration: no shell escape, no writing outside the working directory (paranoid
+ * mode), unwrapped log lines for the parser.
+ *
+ * Reading: LuaTeX since TeX Live 2024 applies openin_any to Lua's io.open too, and luaotfload
+ * opens its data files by absolute path, so paranoid reading breaks LuaLaTeX. Inside bwrap or
+ * docker only the system libraries, TeX Live and the working directory exist, so reading any
+ * path (dot files still refused) exposes nothing; without such isolation reading stays paranoid.
  */
-export function texEnvironment(workDir: string, binDir: string | null): Record<string, string> {
+export function texEnvironment(
+  workDir: string,
+  binDir: string | null,
+  isolated = false,
+): Record<string, string> {
   return {
     PATH: [binDir, '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean).join(':'),
     HOME: workDir,
     LANG: 'C.UTF-8',
     TEXMFOUTPUT: workDir,
     TEXMFVAR: path.join(workDir, '.texmf-var'),
-    openin_any: 'p',
+    openin_any: isolated ? 'r' : 'p',
     openout_any: 'p',
     shell_escape: 'f',
     max_print_line: '10000',
@@ -135,7 +144,11 @@ export class LocalTexRunner implements TexRunner {
 
   run({ workDir, jobName, engine, timeoutMs }: TexRunOptions): Promise<TexRunResult> {
     const { sandbox, memoryBytes } = this.config;
-    const env = texEnvironment(workDir, this.config.texBinDir);
+    const env = texEnvironment(
+      workDir,
+      this.config.texBinDir,
+      sandbox === 'bwrap' || sandbox === 'docker',
+    );
     const latexmk = [this.bin('latexmk'), ...latexmkArgs(engine, jobName)];
     const cpuSeconds = Math.ceil(timeoutMs / 1000) + 5;
 

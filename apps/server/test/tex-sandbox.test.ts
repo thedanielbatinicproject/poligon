@@ -3,7 +3,19 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LocalTexRunner, runProcess } from '../src/render/tex-runner.js';
+import { LocalTexRunner, runProcess, texEnvironment } from '../src/render/tex-runner.js';
+
+function hasLualatex(): boolean {
+  try {
+    for (const f of ['fontspec.sty', 'luaotfload-main.lua']) {
+      if (!execFileSync('kpsewhich', [f]).toString().trim()) return false;
+    }
+    execFileSync('lualatex', ['--version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function hasLatexmk(): boolean {
   try {
@@ -43,20 +55,32 @@ afterEach(async () => {
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-const compile = async (body: string) => {
+const compile = async (
+  body: string,
+  engine: 'pdflatex' | 'lualatex' = 'pdflatex',
+  preamble = '',
+) => {
   await fs.writeFile(
     path.join(dir, 'job.tex'),
-    `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`,
+    `\\documentclass{article}\n${preamble}\\begin{document}\n${body}\n\\end{document}\n`,
   );
   const result = await runner.run({
     workDir: dir,
     jobName: 'job',
-    engine: 'pdflatex',
+    engine,
     timeoutMs: 60_000,
   });
   const log = await fs.readFile(path.join(dir, 'job.log'), 'utf8').catch(() => '');
   return { ...result, log };
 };
+
+describe('texEnvironment', () => {
+  it('reads only the working directory unless bwrap or docker isolates TeX', () => {
+    expect(texEnvironment('/w', null).openin_any).toBe('p');
+    expect(texEnvironment('/w', null, true).openin_any).toBe('r');
+    expect(texEnvironment('/w', null, true).openout_any).toBe('p');
+  });
+});
 
 describe('runProcess', () => {
   it('kills the whole process group on timeout', async () => {
@@ -91,6 +115,29 @@ describe.skipIf(!hasLatexmk())(`TeX sandbox (real latexmk, ${sandbox})`, () => {
     expect(r.exitCode).not.toBe(0);
     expect(r.log).toMatch(/not\s+allowed|I can't find file|cannot be opened|not found/i);
   }, 60_000);
+
+  it("does not read the server's own files (e.g. its .env)", async () => {
+    const secret = path.join(process.cwd(), `.poligon-secret-${process.pid}.tex`);
+    await fs.writeFile(secret, 'TAJNA-VRIJEDNOST');
+    try {
+      const r = await compile(`\\input{${secret}}`);
+      expect(r.exitCode).not.toBe(0);
+      expect(r.log).not.toContain('TAJNA-VRIJEDNOST');
+    } finally {
+      await fs.rm(secret, { force: true });
+    }
+  }, 60_000);
+
+  it.runIf(hasLualatex())(
+    'compiles LuaLaTeX with fontspec (luaotfload)',
+    async () => {
+      const r = await compile('Čćžšđ', 'lualatex', '\\usepackage{fontspec}\n');
+      expect(r.exitCode).toBe(0);
+      const pdf = await fs.readFile(path.join(dir, 'job.pdf'));
+      expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    },
+    120_000,
+  );
 
   it('does not write files outside the working directory', async () => {
     const target = path.join(os.tmpdir(), `poligon-escape-${process.pid}.txt`);
