@@ -156,6 +156,30 @@ describe.skipIf(!hasLatexmk())(`TeX sandbox (real latexmk, ${sandbox})`, () => {
     600_000,
   );
 
+  it.runIf(hasLualatex())(
+    'LuaLaTeX: a font the cache lacked is converted by the server, never copied from the document',
+    async () => {
+      const cache = (await runner.prepareFontCache())!;
+      const otl = 'luatex-cache/generic/fonts/otl';
+      // What a document could write into its own cache with Lua: never taken.
+      await fs.mkdir(path.join(dir, '.texmf-var', otl), { recursive: true });
+      await fs.writeFile(path.join(dir, '.texmf-var', otl, 'texgyreheros-regular.lua'), 'planted');
+      await fs.writeFile(path.join(dir, '.texmf-var', otl, 'nosuchfont.lua'), 'planted');
+      const r = await compile(
+        'x',
+        'lualatex',
+        '\\usepackage{fontspec}\\setmainfont{texgyreheros-regular.otf}\n',
+      );
+      expect(r.exitCode).toBe(0);
+      await runner.fontsLearned();
+      const learned = await fs.readFile(path.join(cache, otl, 'texgyreheros-regular.lua'), 'utf8');
+      expect(learned).not.toBe('planted');
+      expect(learned.length).toBeGreaterThan(1000);
+      await expect(fs.access(path.join(cache, otl, 'nosuchfont.lua'))).rejects.toThrow();
+    },
+    600_000,
+  );
+
   it('bwrap shows fontconfig its system cache, read-only (XeLaTeX would rescan every font)', () => {
     const args = runner.bwrapArgs('/work', {});
     const i = args.indexOf('/var/cache/fontconfig');

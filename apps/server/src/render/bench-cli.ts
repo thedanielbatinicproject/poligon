@@ -133,10 +133,31 @@ async function main(): Promise<void> {
   const cpuBefore = await cpuTimes();
   const reasons = new Map<string, Set<string>>();
   const rows: string[][] = [
-    ['pogon', 'prazan dok.', 'od nule', 'prolazi', 'ponovno', 'prolazi', 'uspjeh'],
+    [
+      'pogon',
+      'prazan dok.',
+      'preambula/prolaz',
+      'od nule',
+      'prolazi',
+      'ponovno',
+      'prolazi',
+      'uspjeh',
+    ],
   ];
   for (const engine of ENGINES) {
     const hello = await compile(runner, engine, { tex: HELLO, files: [] }, null);
+    // The preamble alone (packages, fonts): what a compile costs before any text.
+    const begin = input.tex.indexOf('\\begin{document}');
+    // Second of two runs, with the first one's auxiliary files, like "ponovno".
+    let preamble: Awaited<ReturnType<typeof compile>> | null = null;
+    if (begin >= 0) {
+      const only = {
+        ...input,
+        tex: `${input.tex.slice(0, begin)}\\begin{document}\\end{document}\n`,
+      };
+      const first = await compile(runner, engine, only, null);
+      preamble = await compile(runner, engine, only, first.kept);
+    }
     const fresh: Run[] = [];
     const again: Run[] = [];
     let kept: Map<string, Buffer> | null = null;
@@ -145,6 +166,8 @@ async function main(): Promise<void> {
       fresh.push(r.run);
       kept = r.kept;
     }
+    // On the server, fonts a document needed are added to the cache after its first compile.
+    await runner.fontsLearned();
     for (let i = 0; i < REPEATS; i++) {
       // A small edit, like typing a sentence: the text changes, the structure does not.
       const edited = { ...input, tex: `${input.tex}\n% izmjena ${i}\n` };
@@ -159,6 +182,7 @@ async function main(): Promise<void> {
     rows.push([
       engine,
       seconds(hello.run.ms),
+      preamble ? seconds(preamble.run.ms / Math.max(1, preamble.run.passes)) : '–',
       range(fresh),
       String(median(fresh.map((r) => r.passes))),
       range(again),
@@ -176,8 +200,18 @@ async function main(): Promise<void> {
     `Memorija: slobodno ${Math.round(os.freemem() / 2 ** 20)} od ${Math.round(os.totalmem() / 2 ** 20)} MB`,
   );
   for (const [engine, files] of reasons) {
-    if (files.size)
-      console.log(`Zašto ${engine} ponavlja prolaz: ${[...files].slice(0, 12).join(', ')}`);
+    const named: string[] = [];
+    for (const f of [...files].slice(0, 12)) {
+      const inCache =
+        fontCache && f.startsWith('.texmf-var/')
+          ? await fs.access(path.join(fontCache, f.slice('.texmf-var/'.length))).then(
+              () => ' (ima u cacheu)',
+              () => ' (nema u cacheu)',
+            )
+          : '';
+      named.push(f + inCache);
+    }
+    if (named.length) console.log(`Zašto ${engine} ponavlja prolaz: ${named.join(', ')}`);
   }
   console.log(`Opterećenje nakon mjerenja: ${load()}`);
 }

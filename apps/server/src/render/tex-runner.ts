@@ -81,6 +81,10 @@ export function latexmkArgs(engine: TexEngine, jobName: string): string[] {
 export class LocalTexRunner implements TexRunner {
   private fontCache: Promise<string | null> | null = null;
   private fontCacheReady: string | null = null;
+  /** Fonts a document needed that the cache lacked; each is converted (or tried) only once. */
+  private readonly fontsSeen = new Set<string>();
+  private fontsPending: string[] = [];
+  private fontsLearning: Promise<void> | null = null;
 
   constructor(private readonly config: RenderConfig) {}
 
@@ -163,6 +167,87 @@ export class LocalTexRunner implements TexRunner {
       .catch(() => {});
   }
 
+  /**
+   * Note the fonts a LuaLaTeX compile converted because the shared cache lacked them (each one
+   * costs the compile its conversion and latexmk an extra pass). Only their names are taken
+   * from the working directory, which a document controls; the conversion itself is redone by
+   * the server, outside the sandbox, from the font files of the system.
+   */
+  async learnFonts(workDir: string): Promise<void> {
+    const ready = this.fontCacheReady;
+    if (!ready) return;
+    const entries = await fs
+      .readdir(path.join(workDir, '.texmf-var', FONT_OTL_DIR))
+      .catch(() => [] as string[]);
+    const known = new Set(
+      await fs.readdir(path.join(ready, FONT_OTL_DIR)).catch(() => [] as string[]),
+    );
+    for (const entry of entries) {
+      const name = /^([a-z0-9][a-z0-9_-]{0,99})\.lua$/.exec(entry)?.[1];
+      if (!name || known.has(entry) || this.fontsSeen.has(name)) continue;
+      if (this.fontsSeen.size >= MAX_LEARNED_FONTS) break;
+      this.fontsSeen.add(name);
+      this.fontsPending.push(name);
+    }
+    if (this.fontsPending.length && !this.fontsLearning) {
+      this.fontsLearning = this.convertPendingFonts(ready)
+        .catch(() => {})
+        .finally(() => (this.fontsLearning = null));
+    }
+  }
+
+  /** For tests and the benchmark: wait until fonts noted so far are in the cache. */
+  async fontsLearned(): Promise<void> {
+    while (this.fontsLearning) await this.fontsLearning;
+  }
+
+  private async convertPendingFonts(ready: string): Promise<void> {
+    while (this.fontsPending.length) {
+      const names = this.fontsPending.splice(0);
+      const dir = path.join(path.dirname(ready), `building-${process.pid}-fonts`);
+      await fs.rm(dir, { recursive: true, force: true });
+      try {
+        await fs.cp(path.join(ready, FONT_CACHE_DIR), path.join(dir, FONT_CACHE_DIR), {
+          recursive: true,
+        });
+        const tex = [
+          String.raw`\documentclass{article}\usepackage{fontspec}\begin{document}`,
+          ...names.map((n) => String.raw`{\font\x={file:${n}} at 10pt \x Ab}`),
+          String.raw`\end{document}`,
+        ].join('\n');
+        await fs.writeFile(path.join(dir, 'fonts.tex'), tex);
+        await runProcess(
+          this.bin('lualatex'),
+          ['-no-shell-escape', '-interaction=batchmode', 'fonts.tex'],
+          {
+            cwd: dir,
+            env: {
+              PATH: texEnvironment(dir, this.config.texBinDir).PATH!,
+              HOME: dir,
+              LANG: 'C.UTF-8',
+              TEXMFVAR: dir,
+              TEXMFCACHE: dir,
+            },
+            timeoutMs: 10 * 60_000,
+          },
+        ).catch(() => null);
+        // File by file, each renamed into place, so a compile copying the cache meanwhile
+        // never sees half a file.
+        const target = path.join(ready, FONT_OTL_DIR);
+        await fs.mkdir(target, { recursive: true });
+        const have = new Set(await fs.readdir(target));
+        for (const entry of await fs.readdir(path.join(dir, FONT_OTL_DIR))) {
+          if (have.has(entry)) continue;
+          const temp = path.join(target, `.${entry}.${process.pid}`);
+          await fs.copyFile(path.join(dir, FONT_OTL_DIR, entry), temp);
+          await fs.rename(temp, path.join(target, entry));
+        }
+      } finally {
+        await fs.rm(dir, { recursive: true, force: true });
+      }
+    }
+  }
+
   get description(): string {
     return `latexmk (${this.config.sandbox})`;
   }
@@ -234,8 +319,11 @@ export class LocalTexRunner implements TexRunner {
   }
 
   async run(options: TexRunOptions): Promise<TexRunResult> {
-    if (options.engine === 'lualatex') await this.copyFontCache(options.workDir);
-    return this.runLatexmk(options);
+    if (options.engine !== 'lualatex') return this.runLatexmk(options);
+    await this.copyFontCache(options.workDir);
+    const result = await this.runLatexmk(options);
+    await this.learnFonts(options.workDir).catch(() => {});
+    return result;
   }
 
   private runLatexmk({
@@ -326,6 +414,10 @@ export class LocalTexRunner implements TexRunner {
 /** Where luaotfload keeps its font names database, under a TEXMFCACHE directory. */
 const FONT_CACHE_DIR = 'luatex-cache';
 const FONT_NAMES_DIR = `${FONT_CACHE_DIR}/generic/names`;
+/** Where luaotfload keeps the fonts it converted to its own format. */
+const FONT_OTL_DIR = `${FONT_CACHE_DIR}/generic/fonts/otl`;
+/** Fonts learned from documents per process, so documents cannot fill the disk. */
+const MAX_LEARNED_FONTS = 40;
 /** Bump when the cache's contents change, so a server rebuilds the one it already has. */
 const FONT_CACHE_VERSION = 'v3';
 
