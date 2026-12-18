@@ -14,6 +14,9 @@ export class ApiRequestError extends Error {
   }
 }
 
+/** Fired when an API call answers 401: the session the page thinks it has is gone. */
+export const UNAUTHORIZED_EVENT = 'poligon:unauthorized';
+
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 async function request<T>(
@@ -39,6 +42,10 @@ async function request<T>(
   const type = res.headers.get('content-type') ?? '';
   const data: unknown = type.includes('application/json') ? await res.json() : await res.text();
   if (!res.ok) {
+    // The session ended on the server (expired, logged out elsewhere): let the session check again.
+    if (res.status === 401 && !path.startsWith('/auth/')) {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
     const err = (data as Partial<ApiError>)?.error;
     throw new ApiRequestError(
       res.status,

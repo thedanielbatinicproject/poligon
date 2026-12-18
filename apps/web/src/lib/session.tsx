@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, type ReactNode } from 'react';
 import type { AuthProviders, CurrentUser } from '@poligon/shared';
-import { api, ApiRequestError } from './api';
+import { api, ApiRequestError, UNAUTHORIZED_EVENT } from './api';
 import { useI18n } from './i18n';
 
 type Session = {
@@ -33,6 +33,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     queryFn: () => api.get<AuthProviders>('/auth/providers'),
     staleTime: Infinity,
   });
+
+  // Any 401 means the server no longer knows this session; ask again, so a stale "signed in"
+  // turns into the login page instead of error messages everywhere.
+  useEffect(() => {
+    const recheck = () => void queryClient.invalidateQueries({ queryKey: ME_KEY });
+    window.addEventListener(UNAUTHORIZED_EVENT, recheck);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, recheck);
+  }, [queryClient]);
 
   // A signed-in user's saved language wins over the browser's.
   const preferred = me.data?.preferredLanguage;
