@@ -12,7 +12,7 @@
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
 | **Faza** | 6: v3 u produkciji; ostaje automatski deploy i čišćenje |
 | **Zadnje napravljeno** | Brže kompajliranje (pomoćne datoteke u memoriji, cache fontova za LuaLaTeX, fontconfig u sandboxu) i alat za mjerenje na serveru (`bench-cli`) |
-| **Sljedeći korak** | Mjerenje kompajliranja na VPS-u (`bench-cli`) i ubrzanje do < 3 s; zatim 6.3c (`main` = v3, zadana grana), deploy ključ i `DEPLOY_ENABLED`, pa čišćenje (stari socket subdomen, debug logovi, vanjski portovi). Do tad se deploya ručno s grane `v3` |
+| **Sljedeći korak** | 6.3c (`main` = v3, zadana grana), deploy ključ i `DEPLOY_ENABLED`, pa čišćenje (stari socket subdomen, debug logovi, vanjski portovi). Do tad se deploya ručno s grane `v3`. Odgođeno: drugi prolaz LuaLaTeX-a na VPS-u |
 | **Blokirano na** | Radnje na VPS-u i u GitHub postavkama (popis: „Na VPS-u” niže) |
 
 ---
@@ -271,3 +271,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-18 | XeLaTeX/LuaLaTeX: sandbox sad vidi sistemski cache fontconfiga (bez njega XeLaTeX pri svakom pokretanju pretražuje sve fontove); cache za LuaLaTeX uz bazu imena sadrži i već pretvorene uobičajene fontove (lokalno 1,3 → 0,65 s) |
 | 2026-12-18 | Alat za mjerenje kompajliranja na serveru (`dist/render/bench-cli.js [id]`): isti sandbox i postavke kao servis, ništa ne mijenja. LuaLaTeX: predgrijavanje fontova pokriva sve veličine Latin Moderna, pa izmjena teksta ne traži drugi prolaz (lokalno 1,6 → 0,8 s) |
 | 2026-12-18 | Mjerenje na VPS-u: nema steala ni čekanja diska, ali je svaki korak 3–4× sporiji nego lokalno (spor CPU, velik TeX Live). LuaLaTeX sad uči fontove koje dokument treba, a cache ih nema: iz radnog direktorija uzima samo ime fonta, a pretvorbu radi servis izvan sandboxa (najviše 40 fontova po procesu). Alat za mjerenje mjeri i dijelove pokretanja, steal, preambulu i razloge ponovnog prolaza |
+| 2026-12-18 | Mjerenje na VPS-u završeno. Izmjena teksta: pdflatex 2,5 s, XeLaTeX 3,5 s, LuaLaTeX 6,4 s; prvo kompajliranje dokumenta 5–7 s. VPS je 3–4× sporiji od razvojnog okruženja (bez steala i čekanja diska). Otvoreno: LuaLaTeX na VPS-u i dalje radi drugi prolaz jer `lmroman12-regular` ne ulazi u zajednički cache (pretvorba koju radi servis tamo ne uspijeva, lokalno uspijeva); odgođeno |
