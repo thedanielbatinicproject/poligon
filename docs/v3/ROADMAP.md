@@ -11,8 +11,8 @@
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
 | **Faza** | 6: migracija i deploy |
-| **Zadnje napravljeno** | Faza 4: novi frontend (React 19, react-router, TanStack Query, CodeMirror 6 + Yjs, Socket.IO), isti izgled; prolaz kroz cijelu aplikaciju u pregledniku; 182 testa |
-| **Sljedeći korak** | Faza 6.1: skripta MySQL → Postgres; zatim 6.2 i deploy skripte (6.3, 6.3a) |
+| **Zadnje napravljeno** | Faza 6.1 i 6.2: migracija v2 → v3 (`pnpm --filter @poligon/server migrate:v2`), s datotekama, PDF-ovima verzija i živim tekstom iz LevelDB-a; provjereno na pravom MariaDB-u; 190 testova |
+| **Sljedeći korak** | Faza 6.3 i 6.3a: deploy skripta i GitHub Actions deploy; zatim 6.3b (nginx) i 6.5 (dokumentacija) |
 | **Blokirano na** | Ništa |
 
 ---
@@ -147,8 +147,14 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 - [x] 5.4 Keširanje: hash (engine + tekst + datoteke); isti izvor ne kompajlira se ponovno, neuspjeh ne briše zadnji dobar PDF; verzija može spremiti PDF samo ako odgovara tekstu
 
 ### Faza 6: migracija podataka i prelazak u produkciju
-- [ ] 6.1 Skripta MySQL → Postgres (korisnici, dokumenti, verzije, zadaci, poruke, audit log); provjera na kopiji baze
-- [ ] 6.2 Migracija datoteka u novu strukturu uploadova
+- [x] 6.1 Skripta MySQL → Postgres (korisnici, dokumenti, verzije, zadaci, poruke, audit log); provjera na kopiji baze
+  - `apps/server/src/migrate-v2/`: `cli.ts` (MySQL preko `mysql2`, datoteke iz v2 backend direktorija, tekst iz LevelDB-a v2 socket servera), `run.ts` (sve u jednoj transakciji, samo u praznu bazu), `time.ts` (v2 DATETIME bez zone → UTC, s ljetnim vremenom)
+  - `--dry-run` napravi sve pa vrati bazu i obriše kopirane datoteke; ispis broji retke i nabraja napomene (nedostajuće datoteke, lozinke koje nisu bcrypt, dokumenti bez vlasnika, duplikati brojeva verzija, ocjene izvan 1–100, rok prije početka zadatka)
+  - Lozinke se prenose (`$2y$` → `$2b$`); sesije, API ključevi i brojači playgrounda ne
+  - Tekst dokumenta: iz LevelDB-a kad je tamo noviji nego u MySQL-u (v2 editor nije uvijek spremao natrag)
+  - Na VPS-u **prije** gašenja starog socket servisa: zaustaviti ga (LevelDB smije otvoriti samo jedan proces), pa pokrenuti migraciju s `V2_YJS_DIR`
+  - Provjeriti zonu v2 MySQL-a (`V2_TIMEZONE`, zadano `Europe/Zagreb`)
+- [x] 6.2 Migracija datoteka u novu strukturu uploadova (dio 6.1: provjera sadržaja kao kod uploada, preimenovanje sudara imena uz ispravak referenci u tekstu)
 - [ ] 6.3 Deploy skripta na VPS-u: svaki deploy u novi `releases/<commit>` direktorij, `pnpm install --frozen-lockfile`, build, migracije baze, prebacivanje `current` symlinka, restart, health check, automatski povratak na prethodnu verziju ako health check padne
 - [ ] 6.3a GitHub Actions workflow: na push na `main` CI, zatim deploy (SSH s ograničenim deploy ključem koji smije pokrenuti samo deploy skriptu, ili aaPanel webhook)
 - [ ] 6.3b aaPanel/nginx vhost: jedna domena, proxy na Node port, WebSocket upgrade za `/yjs` i `/socket.io`; poddomena za socket više ne treba
@@ -242,3 +248,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-17 | Faza 2.8 i 2.9: playground s dnevnim limitom; faza 2 zatvorena |
 | 2026-12-17 | Faza 3: realtime u glavnom servisu (Yjs + Socket.IO), testovi s pravim y-websocket i socket.io klijentima |
 | 2026-12-17 | Faza 4: novi frontend; ispravljeno: flush Yjs teksta prije rendera/verzije, početni sadržaj editora, sažetak greške iz tuđeg paketa; 182 testa |
+| 2026-12-18 | Faza 6.1 i 6.2: migracija v2 → v3 s datotekama i LevelDB tekstom; provjera na MariaDB-u sa v2 shemom; 190 testova |
