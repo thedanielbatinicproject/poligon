@@ -10,9 +10,9 @@
 | | |
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
-| **Faza** | 6: migracija i deploy |
-| **Zadnje napravljeno** | Faza 6: migracija v2 → v3, deploy skripta (releases, health check, automatski povratak), ograničeni SSH ulaz, GitHub deploy workflow, systemd i nginx konfiguracija, dokumentacija (`docs/v3/DEPLOY.md`, `ARCHITECTURE.md`); deploy isproban lokalno; 191 test |
-| **Sljedeći korak** | Vlasnik na VPS-u: postavljanje po `docs/v3/DEPLOY.md` (korisnik, baza, `.env`, servis, deploy ključ, nginx), staging i migracija (6.4), prebacivanje `main` grane (6.3c). Nakon prelaska: faza 7 |
+| **Faza** | 6: v3 u produkciji; ostaje automatski deploy i čišćenje |
+| **Zadnje napravljeno** | v3 u produkciji na poligon.live: podaci migrirani iz v2 (s LevelDB tekstom), v2 procesi ugašeni, aaPanel stranica je obični proxy na v3 servis |
+| **Sljedeći korak** | Provjera editora uživo; zatim 6.3c (`main` = v3, zadana grana), deploy ključ i `DEPLOY_ENABLED`, pa čišćenje (stari socket subdomen, debug logovi, vanjski portovi). Do tad se deploya ručno s grane `v3` |
 | **Blokirano na** | Radnje na VPS-u i u GitHub postavkama (popis: „Na VPS-u” niže) |
 
 ---
@@ -159,7 +159,7 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 - [x] 6.3a GitHub Actions workflow (`.github/workflows/deploy.yml`, uključuje se varijablom `DEPLOY_ENABLED`; ključ smije samo `deploy <sha>` kroz `deploy/ssh-entry.sh`): na push na `main` CI, zatim deploy (SSH s ograničenim deploy ključem koji smije pokrenuti samo deploy skriptu, ili aaPanel webhook)
 - [x] 6.3b aaPanel/nginx vhost (`deploy/nginx.conf`): jedna domena, proxy na Node port, WebSocket upgrade za `/yjs` i `/socket.io`; poddomena za socket više ne treba
 - [ ] 6.3c `main` grana (naredbe u DEPLOY.md, korak 8; radi vlasnik jer je force push na `main`; zadana grana mora postati `main` da bi se deploy workflow pokretao): trenutno je stara povijest bez zajedničkog pretka sa `scalable-branch`; pri prelasku `main` postaje v3 (staru povijest sačuvati kao tag ili granu)
-- [ ] 6.4 (plan u DEPLOY.md, „Prelazak s v2 na v3”) Probni rad na poddomeni (npr. staging), zatim prelazak s v2 na v3 i plan povratka ako nešto pukne
+- [x] 6.4 (napravljeno 2026-12-18 izravno na poligon.live, bez staginga) (plan u DEPLOY.md, „Prelazak s v2 na v3”) Probni rad na poddomeni (npr. staging), zatim prelazak s v2 na v3 i plan povratka ako nešto pukne
   - Isprobano lokalno: prvi deploy, neuspjeli deploy (automatski povratak i brisanje neuspjele verzije), nepoznat commit, ručni `--rollback`, odbijene naredbe kroz SSH ulaz; health check traži baš novi commit (`revision` u `/api/health`)
 - [x] 6.5 Ažurirati `docs/` (API, arhitektura, deploy): `docs/v3/ARCHITECTURE.md`, `docs/v3/DEPLOY.md`; stari dokumenti označeni kao v2
 
@@ -260,3 +260,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-17 | Faza 4: novi frontend; ispravljeno: flush Yjs teksta prije rendera/verzije, početni sadržaj editora, sažetak greške iz tuđeg paketa; 182 testa |
 | 2026-12-18 | Faza 6.1 i 6.2: migracija v2 → v3 s datotekama i LevelDB tekstom; provjera na MariaDB-u sa v2 shemom; 190 testova |
 | 2026-12-18 | Faza 6.3–6.5: deploy skripta, SSH ulaz, deploy workflow, systemd, nginx, dokumentacija; `revision` u health checku; shellcheck u CI-ju |
+| 2026-12-18 | Prelazak: v3 servis na VPS-u, migracija v2 podataka (ispravak imena datoteka s krivim kodiranjem), poligon.live prebačen na v3; stari Node projekti uklonjeni iz aaPanela |
