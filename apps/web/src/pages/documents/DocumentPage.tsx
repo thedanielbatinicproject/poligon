@@ -1,26 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
-import type { CurrentUser, DocumentDetail, DocumentFile, TexEngine } from '@poligon/shared';
+import type { CurrentUser, DocumentDetail, TexEngine } from '@poligon/shared';
+import { fileTextName } from '@poligon/shared';
 import { api } from '../../lib/api';
 import { formatRelative } from '../../lib/format';
 import { useI18n } from '../../lib/i18n';
 import { useDocumentRoom, useSocketEvent } from '../../lib/realtime';
-import { useDocumentViewState } from '../../lib/preferences';
+import { useDocumentViewState, useStoredState } from '../../lib/preferences';
 import { useSession } from '../../lib/session';
 import { useToast } from '../../lib/toast';
 import { DiagnosticsList } from '../../components/DiagnosticsList';
 import { PdfPreview } from '../../components/PdfPreview';
 import { StatusBadge } from '../../components/StatusBadge';
-import { useCollab, type CollabStatus } from '../../editor/collab';
+import { MAIN_TEXT, useCollab, useCollabText, type CollabStatus } from '../../editor/collab';
 import { goToLine, LatexEditor, type EditorHandle } from '../../editor/LatexEditor';
 import { Button } from '../../ui/Button';
 import { Modal } from '../../ui/Modal';
-import { BackIcon, PlayIcon } from '../../ui/icons';
+import { BackIcon, PlayIcon, SidebarIcon } from '../../ui/icons';
 import { ErrorState, Loading, Spinner } from '../../ui/states';
 import { Tabs } from '../../ui/Tabs';
 import { DetailsPanel } from './DetailsPanel';
 import { FilesPanel } from './FilesPanel';
+import { FileTree, type OpenFile } from './FileTree';
+import { useProjectFiles } from './useProjectFiles';
 import { VersionsPanel } from './VersionsPanel';
 import { DocumentTasksPanel } from '../tasks/DocumentTasksPanel';
 import { can, docKey, useDocumentQuery, usePdf, useRender } from './useDocument';
@@ -74,12 +77,39 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
   const [engine, setEngine] = useState<TexEngine | null>(null);
   useDocumentRoom(doc.id);
 
-  const files = useQuery({
-    queryKey: ['documents', 'files', doc.id],
-    queryFn: async () =>
-      (await api.get<{ items: DocumentFile[] }>(`/documents/${doc.id}/files`)).items,
-  });
+  const files = useProjectFiles(doc.id);
   const fileNames = useMemo(() => files.data?.map((f) => f.name) ?? [], [files.data]);
+
+  // Which project file is open: the main text, a text file (edited live) or a picture/PDF.
+  const [openKey, setOpenKey] = useStoredState<string>(`doc.${doc.id}.open`, 'main');
+  const [treeShown, setTreeShown] = useStoredState<boolean>('editor.tree', true);
+  const openFile = files.data?.find((f) => String(f.id) === openKey);
+  const open: OpenFile = openFile ? openFile.id : 'main';
+  const setOpen = useCallback((f: OpenFile) => setOpenKey(String(f)), [setOpenKey]);
+  const textName = openFile?.editable ? fileTextName(openFile.id) : MAIN_TEXT;
+  const bound = useCollabText(collab, textName);
+  const pendingLine = useRef<number | null>(null);
+  const projectText = useCallback(() => {
+    if (!collab.doc) return '';
+    const texts = (files.data ?? [])
+      .filter((f) => f.editable && fileTextName(f.id) !== textName)
+      .map((f) => collab.doc!.getText(fileTextName(f.id)).toString());
+    if (textName !== MAIN_TEXT) texts.push(collab.doc.getText(MAIN_TEXT).toString());
+    return texts.join('\n');
+  }, [collab.doc, files.data, textName]);
+  const jumpTo = useCallback(
+    (line: number, file: string | null) => {
+      const target = file ? files.data?.find((f) => f.name === file && f.editable) : undefined;
+      const targetKey = target ? String(target.id) : 'main';
+      if (targetKey === String(open) && editor.current) {
+        goToLine(editor.current.view, line);
+      } else {
+        pendingLine.current = line;
+        setOpenKey(targetKey);
+      }
+    },
+    [files.data, open, setOpenKey],
+  );
 
   // Permissions can change while the page is open (role changed, document finished).
   const refreshDoc = useCallback(
@@ -251,33 +281,75 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
               )}
             </div>
           )}
-          {collab.extension && collab.ready && viewState.ready ? (
-            <LatexEditor
-              key={doc.id}
-              label={t('LaTeX izvor', 'LaTeX source')}
-              collab={collab.extension}
-              initialText={collab.text?.toString() ?? ''}
-              readOnly={readOnly}
-              diagnostics={r?.diagnostics}
-              files={fileNames}
-              onSave={saveNow}
-              onCompile={runCompile}
-              onInsertImage={readOnly ? undefined : () => setPickingImage(true)}
-              initialView={viewState.initial}
-              onViewChange={viewState.update}
-              onReady={(h) => (editor.current = h)}
-            />
-          ) : (
-            <div className="state">
-              <Spinner
-                label={
-                  collab.status === 'offline'
-                    ? t('Nema veze, pokušavam ponovno…', 'Offline, retrying…')
-                    : t('Povezivanje…', 'Connecting…')
-                }
+          <div className={`editor-split${treeShown ? '' : ' editor-split--solo'}`}>
+            {treeShown && (
+              <FileTree
+                doc={doc}
+                files={files.data ?? []}
+                active={open}
+                onOpen={setOpen}
+                peers={collab.peers}
+                diagnostics={r?.diagnostics ?? []}
+                onHide={() => setTreeShown(false)}
               />
+            )}
+            <div className="editor-split__main">
+              <div className="editor-tabbar">
+                {!treeShown && (
+                  <Button
+                    size="sm"
+                    icon
+                    title={t('Prikaži datoteke', 'Show files')}
+                    aria-label={t('Prikaži datoteke', 'Show files')}
+                    onClick={() => setTreeShown(true)}
+                  >
+                    <SidebarIcon size={15} />
+                  </Button>
+                )}
+                <span className="editor-tabbar__name" title={openFile?.name ?? 'main.tex'}>
+                  {openFile?.name ?? 'main.tex'}
+                </span>
+                {!openFile && <span className="badge badge--muted">{t('glavna', 'main')}</span>}
+              </div>
+              {openFile && !openFile.editable ? (
+                <FilePreview name={openFile.name} url={openFile.url} kind={openFile.kind} />
+              ) : bound && collab.ready && viewState.ready ? (
+                <LatexEditor
+                  key={`${doc.id}:${bound.name}`}
+                  label={t('LaTeX izvor', 'LaTeX source')}
+                  collab={bound.extension}
+                  initialText={bound.text.toString()}
+                  readOnly={readOnly}
+                  diagnostics={r?.diagnostics}
+                  file={openFile?.name}
+                  files={fileNames}
+                  projectText={projectText}
+                  onSave={saveNow}
+                  onCompile={runCompile}
+                  onInsertImage={readOnly ? undefined : () => setPickingImage(true)}
+                  initialView={openFile ? undefined : viewState.initial}
+                  onViewChange={openFile ? undefined : viewState.update}
+                  onReady={(h) => {
+                    editor.current = h;
+                    if (h && pendingLine.current !== null) {
+                      goToLine(h.view, pendingLine.current);
+                      pendingLine.current = null;
+                    }
+                  }}
+                />
+              ) : (
+                <div className="state">
+                  <Spinner
+                    label={
+                      collab.status === 'offline'
+                        ? t('Nema veze, pokušavam ponovno…', 'Offline, retrying…')
+                        : t('Povezivanje…', 'Connecting…')
+                    }
+                  />
+                </div>
+              )}
             </div>
-          )}
+          </div>
           {r && (
             <div className="workspace__status small">
               {r.state === 'failed' && (
@@ -310,7 +382,10 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
           )}
           <DiagnosticsList
             items={r?.diagnostics ?? []}
-            onSelect={(line) => editor.current && goToLine(editor.current.view, line)}
+            onSelect={jumpTo}
+            canOpen={(file) =>
+              file === null || !!files.data?.some((f) => f.name === file && f.editable)
+            }
           />
         </section>
 
@@ -385,5 +460,26 @@ function ConnectionBadge({ status, synced }: { status: CollabStatus; synced: boo
     <span className="badge badge--warning">
       {t('Izvan mreže – izmjene čekaju', 'Offline – changes pending')}
     </span>
+  );
+}
+
+/** A picture or PDF of the project, shown where the editor is. */
+function FilePreview({ name, url, kind }: { name: string; url: string; kind: string }) {
+  const { t } = useI18n();
+  return (
+    <div className="file-preview">
+      {kind === 'image' ? (
+        <img src={url} alt={name} />
+      ) : kind === 'pdf' ? (
+        <iframe className="pdf-frame" src={url} title={name} />
+      ) : (
+        <p className="muted">
+          {t('Ova se datoteka ne uređuje ovdje.', 'This file is not edited here.')}{' '}
+          <a href={url} target="_blank" rel="noreferrer">
+            {t('Preuzmi', 'Download')}
+          </a>
+        </p>
+      )}
+    </div>
   );
 }

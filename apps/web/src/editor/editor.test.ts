@@ -1,6 +1,6 @@
 import { EditorState } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
-import { toCmSnippet } from './completions';
+import { fileOptions, toCmSnippet } from './completions';
 import { toCmDiagnostics } from './LatexEditor';
 
 describe('toCmSnippet', () => {
@@ -23,5 +23,31 @@ describe('toCmDiagnostics', () => {
       { severity: 'info', file: null, line: null, message: 'no line' },
     ]);
     expect(out).toEqual([{ from: 2, to: 4, severity: 'error', message: 'x', source: 'LaTeX' }]);
+  });
+});
+
+describe('toCmDiagnostics in project files', () => {
+  it('shows only the diagnostics of the open file', () => {
+    const state = EditorState.create({ doc: 'a\nbb' });
+    const out = toCmDiagnostics(
+      state,
+      [
+        { severity: 'error', file: null, line: 1, message: 'main' },
+        { severity: 'error', file: 'poglavlja/uvod.tex', line: 2, message: 'uvod' },
+      ],
+      'poglavlja/uvod.tex',
+    );
+    expect(out.map((d) => d.message)).toEqual(['uvod']);
+  });
+});
+
+describe('fileOptions', () => {
+  const files = ['a.png', 'b.pdf', 'poglavlja/uvod.tex', 'izvori.bib', 'stil.sty'];
+  it('offers the files each command can take, as LaTeX writes them', () => {
+    expect(fileOptions('includegraphics', files)).toEqual(['a.png', 'b.pdf']);
+    expect(fileOptions('include', files)).toEqual(['poglavlja/uvod']);
+    expect(fileOptions('input', files)).toEqual(['poglavlja/uvod.tex', 'stil.sty']);
+    expect(fileOptions('bibliography', files)).toEqual(['izvori']);
+    expect(fileOptions('addbibresource', files)).toEqual(['izvori.bib']);
   });
 });

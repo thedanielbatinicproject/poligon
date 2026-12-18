@@ -67,6 +67,8 @@ function packagesIn(text: string, data: Data): Set<string> {
 
 type Context = {
   files: () => string[];
+  /** Text of the project's other files, for \\ref labels and \\cite keys from .bib files. */
+  projectText?: () => string;
   /** When it returns a handler, `\insertimage` is offered and calls it (v2 had this). */
   insertImage?: () => (() => void) | undefined;
 };
@@ -90,10 +92,11 @@ export function latexCompletionSource(ctx: Context) {
     if (arg) {
       const [, cmd, typed] = arg as unknown as [string, string, string];
       const from = context.pos - typed.length;
-      const text = context.state.doc.toString();
+      const own = context.state.doc.toString();
+      const text = ctx.projectText ? `${own}\n${ctx.projectText()}` : own;
       if (cmd === 'begin' || cmd === 'end') {
         const data = await loadData();
-        const names = environmentCompletions(text, data);
+        const names = environmentCompletions(own, data);
         // After \begin{ with nothing closed yet, insert the whole block including \end.
         const closed = context.state.sliceDoc(context.pos, context.pos + 1) === '}';
         const options =
@@ -119,7 +122,7 @@ export function latexCompletionSource(ctx: Context) {
         };
       }
       if (/^(includegraphics|input|include|bibliography|addbibresource|includepdf)$/.test(cmd)) {
-        const options = ctx.files().map((f) => ({ label: f, type: 'text' }));
+        const options = fileOptions(cmd, ctx.files()).map((f) => ({ label: f, type: 'text' }));
         return { from, options, validFor: /^[^}]*$/ };
       }
       if (cmd === 'usepackage') {
@@ -148,6 +151,32 @@ export function latexCompletionSource(ctx: Context) {
 }
 
 /** `\insertimage`: removes what was typed and opens the image picker. */
+const strip = (name: string) => name.replace(/\.[^./]+$/, '');
+
+/**
+ * File names that fit a command's argument, written the way LaTeX expects them: \\include and
+ * \\bibliography take names without the extension, \\includegraphics only pictures and PDFs.
+ */
+export function fileOptions(cmd: string, files: string[]): string[] {
+  const ext = (f: string) => f.slice(f.lastIndexOf('.') + 1).toLowerCase();
+  switch (cmd) {
+    case 'includegraphics':
+      return files.filter((f) => ['png', 'jpg', 'jpeg', 'gif', 'pdf'].includes(ext(f)));
+    case 'includepdf':
+      return files.filter((f) => ext(f) === 'pdf');
+    case 'include':
+      return files.filter((f) => ext(f) === 'tex').map(strip);
+    case 'input':
+      return files.filter((f) => ['tex', 'sty', 'cls', 'txt', 'csv'].includes(ext(f)));
+    case 'bibliography':
+      return files.filter((f) => ext(f) === 'bib').map(strip);
+    case 'addbibresource':
+      return files.filter((f) => ext(f) === 'bib');
+    default:
+      return files;
+  }
+}
+
 function insertImageCompletion(open: () => void): Completion {
   return {
     label: '\\insertimage',

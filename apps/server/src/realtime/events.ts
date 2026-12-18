@@ -14,6 +14,8 @@ export type AppEvent =
   /** Members, roles or status changed: open connections must re-check what they may do. */
   | { type: 'document.access_changed'; documentId: number }
   | { type: 'document.deleted'; documentId: number }
+  /** Project files were added, replaced, renamed or deleted. */
+  | { type: 'document.files_changed'; documentId: number }
   /** The text was replaced outside the live editor (REST save, version restore). */
   | { type: 'document.content_replaced'; documentId: number; latexContent: string };
 

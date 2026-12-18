@@ -27,7 +27,7 @@ async function main(): Promise<void> {
   const storage = new FileStorage(config.storageDir);
   await storage.init();
 
-  const { app, sessionStore, render, playground, auth, documents, events } = createApp({
+  const { app, sessionStore, render, playground, auth, documents, files, events } = createApp({
     config,
     logger,
     db: database.db,
@@ -40,6 +40,8 @@ async function main(): Promise<void> {
     auth,
     sessionStore,
     documents,
+    files,
+    storage,
     events,
     sessionSecret: config.session.secret,
     allowedOrigin: config.publicOrigin,

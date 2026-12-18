@@ -40,8 +40,12 @@ type Props = {
   collab?: Extension;
   readOnly?: boolean;
   diagnostics?: Diagnostic[];
+  /** Project path of the file being edited (diagnostics are matched to it); none for main. */
+  file?: string;
   /** Names of uploaded files, for \includegraphics completion. */
   files?: string[];
+  /** Text of the project's other files (labels, .bib keys) for completion. */
+  projectText?: () => string;
   onChange?: (text: string) => void;
   /** Ctrl/Cmd+S. Without it the shortcut still keeps the browser's "save page" away. */
   onSave?: () => void;
@@ -57,12 +61,22 @@ type Props = {
   label: string;
 };
 
-/** Diagnostics from the TeX log, placed on the line TeX named (main file only). */
-export function toCmDiagnostics(state: EditorState, diagnostics: Diagnostic[]): CmDiagnostic[] {
+/** Does a diagnostic belong to this file? `file` is a project path, or undefined for main. */
+export function diagnosticInFile(d: Diagnostic, file?: string): boolean {
+  if (!file) return !d.file || /(^|\/)(poligon-root|main|playground)\.tex$/.test(d.file);
+  return d.file === file;
+}
+
+/** Diagnostics from the TeX log, placed on the line TeX named (main file unless `file`). */
+export function toCmDiagnostics(
+  state: EditorState,
+  diagnostics: Diagnostic[],
+  file?: string,
+): CmDiagnostic[] {
   const out: CmDiagnostic[] = [];
   for (const d of diagnostics) {
     if (!d.line || d.line > state.doc.lines) continue;
-    if (d.file && !/(^|\/)(poligon-root|main|playground)\.tex$/.test(d.file)) continue;
+    if (!diagnosticInFile(d, file)) continue;
     const line = state.doc.line(d.line);
     out.push({
       from: line.from,
@@ -80,7 +94,9 @@ export function LatexEditor({
   collab,
   readOnly = false,
   diagnostics,
+  file,
   files,
+  projectText,
   onChange,
   onSave,
   onCompile,
@@ -94,9 +110,25 @@ export function LatexEditor({
   const viewRef = useRef<EditorView | null>(null);
   const readOnlyCompartment = useRef(new Compartment());
   // Latest callbacks without rebuilding the editor.
-  const callbacks = useRef({ onChange, onSave, onCompile, onInsertImage, onViewChange, files });
+  const callbacks = useRef({
+    onChange,
+    onSave,
+    onCompile,
+    onInsertImage,
+    onViewChange,
+    files,
+    projectText,
+  });
   useLayoutEffect(() => {
-    callbacks.current = { onChange, onSave, onCompile, onInsertImage, onViewChange, files };
+    callbacks.current = {
+      onChange,
+      onSave,
+      onCompile,
+      onInsertImage,
+      onViewChange,
+      files,
+      projectText,
+    };
   });
 
   useEffect(() => {
@@ -130,6 +162,7 @@ export function LatexEditor({
           latexCompletionSource({
             files: () => callbacks.current.files ?? [],
             insertImage: () => callbacks.current.onInsertImage,
+            projectText: () => callbacks.current.projectText?.() ?? '',
           }),
         ],
         icons: false,
@@ -215,8 +248,8 @@ export function LatexEditor({
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    view.dispatch(setDiagnostics(view.state, toCmDiagnostics(view.state, diagnostics ?? [])));
-  }, [diagnostics, collab]);
+    view.dispatch(setDiagnostics(view.state, toCmDiagnostics(view.state, diagnostics ?? [], file)));
+  }, [diagnostics, collab, file]);
 
   return <div className="editor-host" ref={host} />;
 }

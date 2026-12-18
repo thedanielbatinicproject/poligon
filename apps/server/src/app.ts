@@ -74,6 +74,7 @@ export type AppContext = {
   render: RenderService;
   playground: PlaygroundService;
   documents: DocumentsService;
+  files: FilesService;
 };
 
 export function createApp({
@@ -113,7 +114,7 @@ export function createApp({
   const usersService = new UsersService({ db, auth, audit, sessionStore });
   const events = new EventBus();
   const documentsService = new DocumentsService(db, audit, storage, events);
-  const filesService = new FilesService(db, storage, documentsService, audit);
+  const filesService = new FilesService(db, storage, documentsService, audit, events);
   const versionsService = new VersionsService(db, storage, documentsService, audit);
   const tasksService = new TasksService(db, documentsService, audit);
   const documentTypesService = new DocumentTypesService(db, audit);
@@ -218,6 +219,7 @@ export function createApp({
     render: renderService,
     playground: playgroundService,
     documents: documentsService,
+    files: filesService,
   };
 }
 

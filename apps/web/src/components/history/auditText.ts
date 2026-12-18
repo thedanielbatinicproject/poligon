@@ -26,6 +26,8 @@ export function actionLabel(action: string, t: T): string {
     'file.upload': t('Datoteka učitana', 'File uploaded'),
     'file.replace': t('Datoteka zamijenjena', 'File replaced'),
     'file.delete': t('Datoteka obrisana', 'File deleted'),
+    'file.create': t('Datoteka stvorena', 'File created'),
+    'file.rename': t('Datoteka preimenovana', 'File renamed'),
     'task.create': t('Zadatak stvoren', 'Task created'),
     'task.update': t('Zadatak promijenjen', 'Task changed'),
     'task.close': t('Zadatak zatvoren', 'Task closed'),
@@ -147,6 +149,9 @@ export function describeMetadata(
   if ('fields' in m && Array.isArray(m.fields)) {
     const fields = take('fields') as string[];
     out.push(`${t('promijenjeno', 'changed')}: ${fields.map(field).join(', ')}`);
+  }
+  if ('from' in m && 'name' in m && !('to' in m)) {
+    out.push(`${String(take('from'))} → ${String(take('name'))}`);
   }
   if ('title' in m) out.push(`„${String(take('title'))}”`);
   if ('name' in m) out.push(`„${String(take('name'))}”`);

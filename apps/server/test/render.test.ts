@@ -16,7 +16,8 @@ class FakeTex implements TexRunner {
   }
   async run({ workDir, jobName, engine }: TexRunOptions) {
     const tex = await fs.readFile(path.join(workDir, `${jobName}.tex`), 'utf8');
-    this.runs.push({ engine, files: (await fs.readdir(workDir)).sort() });
+    const entries = (await fs.readdir(workDir, { recursive: true })) as string[];
+    this.runs.push({ engine, files: entries.sort() });
     if (tex.includes('\\fail')) {
       await fs.writeFile(
         path.join(workDir, `${jobName}.log`),
@@ -162,6 +163,17 @@ describe('rendering', () => {
     await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({});
     await t.render.idle();
     expect(tex.runs[0]!.files).toEqual(['literatura.bib', 'poligon-root.tex']);
+
+    // Files in folders keep their folders, so \\input{poglavlja/uvod} finds them.
+    await s.student.agent
+      .post(`/api/documents/${s.id}/files/text`)
+      .send({ name: 'poglavlja/uvod.tex', content: 'Uvod' })
+      .expect(201);
+    await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({});
+    await t.render.idle();
+    expect(tex.runs[1]!.files).toEqual(
+      expect.arrayContaining(['poglavlja', 'poglavlja/uvod.tex', 'literatura.bib']),
+    );
     const status = await s.mentor.agent.get(`/api/documents/${s.id}/render`);
     expect(status.body.render.diagnostics).toContainEqual(
       expect.objectContaining({ file: 'poligon-root.tex', severity: 'warning' }),

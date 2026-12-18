@@ -1,7 +1,9 @@
 import { Router, type RequestHandler } from 'express';
+import { createTextFileSchema, renameFileSchema } from '@poligon/shared';
 import multer from 'multer';
 import { HttpError, badRequest } from '../../http/errors.js';
 import { idParam } from '../../http/params.js';
+import { parseBody } from '../../http/validate.js';
 import { requireUser } from '../auth/middleware.js';
 import type { FilesService } from './files.service.js';
 
@@ -49,10 +51,36 @@ export function createFilesRouter(filesService: FilesService, maxUploadBytes: nu
     const file = await filesService.upload(
       res.locals.user!,
       docId(req.params),
-      { originalName, data: req.file.buffer },
+      {
+        originalName,
+        data: req.file.buffer,
+        folder: typeof req.query.folder === 'string' ? req.query.folder : undefined,
+      },
       req.query.replace === 'true',
     );
     res.status(201).json({ file });
+  });
+
+  router.post('/text', async (req, res) => {
+    const body = parseBody(createTextFileSchema, req.body);
+    const file = await filesService.createText(
+      res.locals.user!,
+      docId(req.params),
+      body.name,
+      body.content,
+    );
+    res.status(201).json({ file });
+  });
+
+  router.patch('/:fileId', async (req, res) => {
+    const body = parseBody(renameFileSchema, req.body);
+    const file = await filesService.rename(
+      res.locals.user!,
+      docId(req.params),
+      idParam(req.params.fileId, 'id datoteke'),
+      body.name,
+    );
+    res.json({ file });
   });
 
   router.get('/:fileId', async (req, res) => {

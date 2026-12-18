@@ -1,5 +1,5 @@
 import { fileTypeFromBuffer } from 'file-type';
-import type { FileKind } from '@poligon/shared';
+import { MAX_FILE_FOLDERS, type FileKind } from '@poligon/shared';
 import { badRequest } from '../../http/errors.js';
 
 type Rule = { kind: FileKind; mime: string; binary: boolean };
@@ -43,11 +43,59 @@ export function sanitizeFileName(original: string): string {
   return `${cleanStem}.${ext}`;
 }
 
+/** Clean one folder name the same way as a file stem ("Poglavlje 1" → "Poglavlje-1"). */
+function sanitizeFolder(segment: string): string {
+  const clean = segment
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .replace(/\s+/g, '-')
+    .replace(/[^A-Za-z0-9_-]/g, '')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  if (!clean) throw badRequest('Neispravan naziv mape', 'invalid_file_name');
+  return clean;
+}
+
+/**
+ * A path inside the project, e.g. "Poglavlja/Uvod.tex" → "Poglavlja/Uvod.tex". Folders keep
+ * only letters, digits, '-' and '_' (never '.' or '..'), so a path cannot leave the project.
+ */
+export function sanitizeFilePath(original: string): string {
+  const parts = original
+    .split(/[\\/]/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const file = parts.pop();
+  if (!file) throw badRequest('Neispravan naziv datoteke', 'invalid_file_name');
+  if (parts.length > MAX_FILE_FOLDERS) {
+    throw badRequest(`Najviše ${MAX_FILE_FOLDERS} razine mapa`, 'invalid_file_name');
+  }
+  return [...parts.map(sanitizeFolder), sanitizeFileName(file)].join('/');
+}
+
+export function fileRule(name: string): Rule | undefined {
+  return RULES[name.slice(name.lastIndexOf('.') + 1).toLowerCase()];
+}
+
 export type CheckedFile = { name: string; kind: FileKind; mimeType: string; extension: string };
 
-/** Validate an upload by name and content; throws a 400 with a readable reason. */
-export async function checkUpload(originalName: string, data: Buffer): Promise<CheckedFile> {
-  const name = sanitizeFileName(originalName);
+/**
+ * Validate an upload by name and content; throws a 400 with a readable reason. `folder` puts
+ * the file into a folder of the project; `allowEmpty` is for new text files.
+ */
+export async function checkUpload(
+  originalName: string,
+  data: Buffer,
+  options: { folder?: string; path?: boolean; allowEmpty?: boolean } = {},
+): Promise<CheckedFile> {
+  const name = options.path
+    ? sanitizeFilePath(originalName)
+    : options.folder
+      ? sanitizeFilePath(`${options.folder}/${sanitizeFileName(originalName)}`)
+      : sanitizeFileName(originalName);
   const extension = name.slice(name.lastIndexOf('.') + 1);
   const rule = RULES[extension];
   if (!rule) {
@@ -56,7 +104,8 @@ export async function checkUpload(originalName: string, data: Buffer): Promise<C
       'file_type_not_allowed',
     );
   }
-  if (data.length === 0) throw badRequest('Datoteka je prazna', 'empty_file');
+  if (data.length === 0 && !(options.allowEmpty && !rule.binary))
+    throw badRequest('Datoteka je prazna', 'empty_file');
 
   if (rule.binary) {
     const detected = await fileTypeFromBuffer(data);

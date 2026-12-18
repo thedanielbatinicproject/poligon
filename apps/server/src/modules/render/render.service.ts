@@ -321,7 +321,11 @@ export class RenderService {
           });
           continue;
         }
-        await fs.writeFile(path.join(workDir, file.name), await this.deps.storage.read(file.key));
+        // Names are sanitized paths ("poglavlja/uvod.tex"); never outside the working directory.
+        const target = path.resolve(workDir, file.name);
+        if (!target.startsWith(`${workDir}${path.sep}`)) continue;
+        await fs.mkdir(path.dirname(target), { recursive: true });
+        await fs.writeFile(target, await this.deps.storage.read(file.key));
       }
       await fs.writeFile(path.join(workDir, `${JOB_NAME}.tex`), source.latexContent, 'utf8');
 

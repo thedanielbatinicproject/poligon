@@ -4,9 +4,12 @@ import { useI18n } from '../lib/i18n';
 export function DiagnosticsList({
   items,
   onSelect,
+  canOpen = (file) => file === null,
 }: {
   items: Diagnostic[];
-  onSelect?: (line: number) => void;
+  onSelect?: (line: number, file: string | null) => void;
+  /** Files whose lines can be jumped to (by default only the main file). */
+  canOpen?: (file: string | null) => boolean;
 }) {
   const { t } = useI18n();
   if (!items.length) return null;
@@ -28,9 +31,9 @@ export function DiagnosticsList({
       <ul>
         {items.map((d, i) => (
           <li key={i} className={`diag diag--${d.severity}`}>
-            {d.line && onSelect && !d.file ? (
-              <button className="btn btn--link" onClick={() => onSelect(d.line!)}>
-                {t('redak', 'line')} {d.line}
+            {d.line && onSelect && canOpen(d.file) ? (
+              <button className="btn btn--link" onClick={() => onSelect(d.line!, d.file)}>
+                {d.file ? `${d.file}:${d.line}` : `${t('redak', 'line')} ${d.line}`}
               </button>
             ) : d.line ? (
               <span className="muted">

@@ -20,6 +20,8 @@ beforeAll(async () => {
     auth: t.auth,
     sessionStore: t.sessionStore,
     documents: t.documents,
+    files: t.files,
+    storage: t.storage,
     events: t.events,
     sessionSecret: t.config.session.secret,
     allowedOrigin: t.config.publicOrigin,
@@ -111,6 +113,74 @@ async function setup() {
 const savedContent = async (id: number) =>
   (await t.pool.query('select latex_content from documents where id = $1', [id])).rows[0]
     .latex_content as string;
+
+describe('project files edited live', () => {
+  const fileText = async (id: number) => {
+    const row = (await t.pool.query('select storage_key from files where id = $1', [id])).rows[0];
+    return (await t.storage.read(row.storage_key as string)).toString('utf8');
+  };
+
+  it('seeds uploaded text files, saves edits to storage and takes API replacements', async () => {
+    const s = await setup();
+    // Uploaded before anyone opened the editor: read from storage when the room opens.
+    const bib = await s.mentor.agent
+      .post(`/api/documents/${s.id}/files`)
+      .attach('file', Buffer.from('@book{a,title={A}}'), 'izvori.bib')
+      .expect(201);
+    const bibId = bib.body.file.id as number;
+    await realtime.yjs.settled();
+
+    const a = editor(s.id, s.student.cookie);
+    const b = editor(s.id, s.mentor.cookie);
+    await Promise.all([a.synced(), b.synced()]);
+    const aBib = a.doc.getText(`file:${bibId}`);
+    const bBib = b.doc.getText(`file:${bibId}`);
+    expect(aBib.toString()).toBe('@book{a,title={A}}');
+
+    aBib.insert(aBib.length, '\n@book{b,title={B}}');
+    await until(() => bBib.toString().includes('{b,'));
+    await until(async () => (await fileText(bibId)).includes('{b,'));
+
+    // A new file created while editing appears in the open editors.
+    const ch = await s.mentor.agent
+      .post(`/api/documents/${s.id}/files/text`)
+      .send({ name: 'poglavlja/uvod.tex', content: 'Uvod.' })
+      .expect(201);
+    const chId = ch.body.file.id as number;
+    await until(() => a.doc.getText(`file:${chId}`).toString() === 'Uvod.');
+
+    // Replacing the file through the API replaces the live text too.
+    await s.mentor.agent
+      .post(`/api/documents/${s.id}/files?replace=true`)
+      .attach('file', Buffer.from('@misc{c}'), 'izvori.bib')
+      .expect(201);
+    await until(() => aBib.toString() === '@misc{c}');
+
+    // Viewers cannot change files either.
+    const v = editor(s.id, s.viewer.cookie);
+    await v.synced();
+    v.doc.getText(`file:${chId}`).insert(0, 'HACK ');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(await realtime.yjs.liveFileText(s.id, chId)).toBe('Uvod.');
+
+    // Downloading flushes pending edits first.
+    a.doc.getText(`file:${chId}`).insert(5, ' Dalje.');
+    await until(async () => (await realtime.yjs.liveFileText(s.id, chId)) === 'Uvod. Dalje.');
+    const dl = await s.mentor.agent.get(ch.body.file.url).expect(200);
+    expect(dl.text).toBe('Uvod. Dalje.');
+
+    a.destroy();
+    b.destroy();
+    v.destroy();
+    await realtime.yjs.settled();
+    // The next session continues from history, still in step with storage.
+    const c = editor(s.id, s.student.cookie);
+    await c.synced();
+    expect(c.doc.getText(`file:${chId}`).toString()).toBe('Uvod. Dalje.');
+    expect(c.doc.getText(`file:${bibId}`).toString()).toBe('@misc{c}');
+    c.destroy();
+  });
+});
 
 describe('live editing (Yjs)', () => {
   it('starts from the saved text, merges concurrent edits and saves them', async () => {

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { sanitizeFileName } from '../src/modules/files/file-rules.js';
+import { sanitizeFileName, sanitizeFilePath } from '../src/modules/files/file-rules.js';
 import { createDocumentType, createUser, setupTestApp } from './helpers.js';
 
 const t = setupTestApp({ MAX_UPLOAD_MB: '1' });
@@ -41,6 +41,83 @@ describe('sanitizeFileName', () => {
   it('rejects names without a usable stem or extension', () => {
     expect(() => sanitizeFileName('noextension')).toThrow();
     expect(() => sanitizeFileName('.png')).toThrow();
+  });
+});
+
+describe('sanitizeFilePath', () => {
+  it('keeps folders and cleans every part', () => {
+    expect(sanitizeFilePath('Poglavlja/Uvod rada.tex')).toBe('Poglavlja/Uvod-rada.tex');
+    expect(sanitizeFilePath('/a//b\\c.bib')).toBe('a/b/c.bib');
+    expect(sanitizeFilePath('Čćž mapa/x.tex')).toBe('Ccz-mapa/x.tex');
+  });
+  it('never lets a path climb out or go too deep', () => {
+    expect(() => sanitizeFilePath('../x.tex')).toThrow();
+    expect(() => sanitizeFilePath('./x.tex')).toThrow();
+    expect(() => sanitizeFilePath('a/b/c/d/x.tex')).toThrow();
+    expect(() => sanitizeFilePath('a/')).toThrow();
+  });
+});
+
+describe('project files', () => {
+  it('creates text files in folders, uploads into a folder and renames', async () => {
+    const s = await setup();
+    const created = await s.student.agent
+      .post(`/api/documents/${s.id}/files/text`)
+      .send({ name: 'poglavlja/uvod.tex' })
+      .expect(201);
+    expect(created.body.file).toMatchObject({
+      name: 'poglavlja/uvod.tex',
+      kind: 'tex',
+      editable: true,
+      sizeBytes: 0,
+    });
+    await s.student.agent
+      .post(`/api/documents/${s.id}/files/text`)
+      .send({ name: 'poglavlja/uvod.tex' })
+      .expect(409);
+    await s.student.agent
+      .post(`/api/documents/${s.id}/files/text`)
+      .send({ name: 'slika.png' })
+      .expect(400);
+    await s.viewer.agent
+      .post(`/api/documents/${s.id}/files/text`)
+      .send({ name: 'x.tex' })
+      .expect(403);
+
+    const img = await s.student.agent
+      .post(`/api/documents/${s.id}/files?folder=slike`)
+      .attach('file', PNG, 'graf.png')
+      .expect(201);
+    expect(img.body.file).toMatchObject({ name: 'slike/graf.png', editable: false });
+
+    const moved = await s.student.agent
+      .patch(`/api/documents/${s.id}/files/${created.body.file.id}`)
+      .send({ name: 'Uvod.tex' })
+      .expect(200);
+    expect(moved.body.file.name).toBe('Uvod.tex');
+    await s.student.agent
+      .patch(`/api/documents/${s.id}/files/${img.body.file.id}`)
+      .send({ name: 'graf.pdf' })
+      .expect(400);
+    await s.student.agent
+      .patch(`/api/documents/${s.id}/files/${img.body.file.id}`)
+      .send({ name: 'Uvod.png' })
+      .expect(200);
+    await s.student.agent
+      .patch(`/api/documents/${s.id}/files/${created.body.file.id}`)
+      .send({ name: 'slike/../../x.tex' })
+      .expect(400);
+
+    const audit = await t.pool.query(
+      `select action from audit_log where entity_id = $1 and action like 'file.%' order by id`,
+      [s.id],
+    );
+    expect(audit.rows.map((r) => r.action)).toEqual([
+      'file.create',
+      'file.upload',
+      'file.rename',
+      'file.rename',
+    ]);
   });
 });
 

@@ -4,6 +4,8 @@ import type { Database } from '../db/client.js';
 import type { AuthService } from '../modules/auth/auth.service.js';
 import type { PgSessionStore } from '../modules/auth/session-store.js';
 import type { DocumentsService } from '../modules/documents/documents.service.js';
+import type { FilesService } from '../modules/files/files.service.js';
+import type { FileStorage } from '../storage/storage.js';
 import type { EventBus } from './events.js';
 import { SocketAuthenticator } from './session-auth.js';
 import { RealtimeEvents } from './socket-io.js';
@@ -14,6 +16,8 @@ export type RealtimeDeps = {
   auth: AuthService;
   sessionStore: PgSessionStore;
   documents: DocumentsService;
+  files: FilesService;
+  storage: FileStorage;
   events: EventBus;
   sessionSecret: string;
   allowedOrigin: string;
@@ -30,12 +34,17 @@ export function attachRealtime(server: HttpServer, deps: RealtimeDeps) {
   });
   const yjs = new YjsServer({
     db: deps.db,
+    storage: deps.storage,
     documents: deps.documents,
     authenticator,
     events: deps.events,
     logger: deps.logger,
   });
   deps.documents.setLiveContentFlusher((documentId) => yjs.flushContent(documentId));
+  deps.files.setLiveFiles({
+    setText: (documentId, fileId, text) => yjs.setFileText(documentId, fileId, text),
+    flush: (documentId) => yjs.flushFiles(documentId),
+  });
   // Socket.IO installs its own upgrade listener for /socket.io; /yjs is handled here first.
   server.on('upgrade', (req, socket, head) => {
     if (yjs.handleUpgrade(req, socket, head)) return;
@@ -52,6 +61,7 @@ export function attachRealtime(server: HttpServer, deps: RealtimeDeps) {
     notifications,
     async close() {
       deps.documents.setLiveContentFlusher(async () => {});
+      deps.files.setLiveFiles({ setText: async () => {}, flush: async () => {} });
       await notifications.close();
       await yjs.close();
     },

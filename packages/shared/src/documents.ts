@@ -233,8 +233,32 @@ export const documentFileSchema = z.object({
   createdAt: z.string(),
   /** Where the browser can load the file (same origin, needs the session cookie). */
   url: z.string(),
+  /** A text file edited live in the editor (Y.Text `file:<id>` of the document's Y.Doc). */
+  editable: z.boolean(),
 });
 export type DocumentFile = z.infer<typeof documentFileSchema>;
+
+/** Text files that open in the editor and are edited live by everyone. */
+export const EDITABLE_EXTENSIONS = ['tex', 'bib', 'sty', 'cls', 'bst', 'txt', 'csv'] as const;
+
+export function isEditableFileName(name: string): boolean {
+  const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+  return (EDITABLE_EXTENSIONS as readonly string[]).includes(ext);
+}
+
+/** Name of the shared text of an editable file inside the document's Y.Doc. */
+export const fileTextName = (fileId: number) => `file:${fileId}`;
+
+/** Folders a file may sit in, e.g. "poglavlja/uvod.tex" (at most this many levels). */
+export const MAX_FILE_FOLDERS = 3;
+
+/** A file path inside the project: folders separated by "/", the last part a file name. */
+export const filePathSchema = z.string().trim().min(1).max(200);
+export const createTextFileSchema = z.object({
+  name: filePathSchema,
+  content: z.string().max(2_000_000).optional(),
+});
+export const renameFileSchema = z.object({ name: filePathSchema });
 
 /** File types that can be uploaded to a document, by extension. */
 export const UPLOADABLE_EXTENSIONS = [

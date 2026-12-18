@@ -10,9 +10,9 @@
 | | |
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
-| **Faza** | 6: v3 u produkciji; ostaje automatski deploy i čišćenje |
-| **Zadnje napravljeno** | Novi chat: pomični gumb i prozor, promjena veličine, animacije, zvuk nove poruke s utišavanjem, pretraga razgovora, emoji |
-| **Sljedeći korak** | Čišćenje: stari socket subdomen, debug logovi, vanjski portovi (5432, 5050, 9191), stari aaPanel Node projekti. Odgođeno: drugi prolaz LuaLaTeX-a na VPS-u |
+| **Faza** | 7: Poligon+ (točke 1–3), uz čišćenje VPS-a |
+| **Zadnje napravljeno** | 7.1 Projekti s više datoteka: stablo datoteka u editoru, mape, tekstualne datoteke uređuju se uživo |
+| **Sljedeći korak** | 7.2 PDF pregled s pdf.js i SyncTeX, zatim 7.3 komentari i mentorski pregled. Čišćenje VPS-a radi korisnik (portovi, logovi, stari Node projekti) |
 | **Blokirano na** | Radnje na VPS-u i u GitHub postavkama (popis: „Na VPS-u” niže) |
 
 ---
@@ -173,7 +173,7 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 - [ ] Zatvoriti vanjske portove baza i alata; počistiti stare logove
 
 ### Faza 7: Poligon+ (u smjeru Overleafa, nakon stabilnog v3)
-- [ ] Projekti s više datoteka (stablo datoteka, `\input`/`\include`, slike, `.bib`)
+- [x] Projekti s više datoteka (stablo datoteka, `\input`/`\include`, slike, `.bib`)
 - [ ] PDF pregled s pdf.js + SyncTeX (klik na PDF skoči na izvor i obrnuto)
 - [ ] Komentari na tekst i mentorski review (prijedlozi izmjena, praćenje promjena)
 - [ ] Povijest verzija s diffom i vraćanjem
@@ -279,3 +279,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-18 | Admin panel proširen. Novi odjeljci: **Dokumenti** (svi dokumenti, brojevi po statusu, pretraga po naslovu, sažetku, članu ili #ID-u, filteri vrsta, jezik, ocjena, stanje PDF-a, javni link, član; redoslijed po izmjeni, veličini, broju datoteka, verzija ili članova; ljudi, datoteke, verzije, zadaci i zadnje kompajliranje u tablici), **Datoteke** (sve učitane datoteke, zbroj po vrsti i ukupno, filteri veličina i tko je učitao, preuzimanje i brisanje), **Verzije** (sve spremljene verzije, filteri PDF, autor i datumi, preuzimanje PDF-a). Korisnici: filteri način prijave, potvrđen email, aktivnost i jezik, redoslijed, broj dokumenata i sesija. Sesije: pretraga, filter neaktivnosti, redoslijed, odjava korisnika sa svih uređaja. Pregled: aktivnost po danima (14/30/90 dana), stanje kompajliranja, najveći dokumenti, pločice vode na pripadne popise |
 | 2026-12-18 | Chat iznova: gumb se povlači na bilo koju visinu uz lijevi ili desni rub, prozor se povlači za zaglavlje, mijenja veličinu iz kuta, povećava (dvoklik na zaglavlje) i vraća uz gumb; sve ostaje unutar ekrana i pamti se. Animacije otvaranja, poruka i značke (isključene uz „smanji pokrete”). Tihi zvuk nove poruke (bez audio datoteke) s gumbom za utišavanje, pregled nove poruke uz gumb, broj nepročitanih u naslovu taba. Razgovori: pretraga i filter nepročitanih. Poruke: odvajanje po danima, oznaka „Nove poruke”, grupiranje, vrijeme i ✓✓ s vremenom čitanja, kopiranje, emoji, polje koje raste, nedovršen tekst ostaje po razgovoru, gumb na zadnju poruku, Esc zatvara. Na mobitelu prozor preko cijelog ekrana |
 | 2026-12-18 | Google prijava uključena u produkciji i provjerena |
+| 2026-12-18 | 7.1 Projekti s više datoteka. U editoru lijevo stablo projekta: `main.tex` i sve datoteke po mapama (`poglavlja/uvod.tex`, najviše 3 razine). Nova prazna datoteka, učitavanje u mapu (gumb ili povlačenje na mapu), premještanje povlačenjem među mapama, preimenovanje, brisanje. Tekstualne datoteke (`.tex`, `.bib`, `.sty`, `.cls`, `.bst`, `.txt`, `.csv`) otvaraju se u editoru i uređuju uživo kao glavni tekst (svaka ima svoj undo); slike i PDF-ovi se prikazuju. Uz datoteku se vide točkice onih koji je trenutno uređuju i broj grešaka iz zadnjeg kompajliranja; klik na grešku otvara pravu datoteku i redak. Kompajliranje zadržava mape, pa rade `\input{poglavlja/uvod}`, `\include`, `\includegraphics{slike/graf}` i `\bibliography`. Dovršavanje imena datoteka prema naredbi, a `\ref` i `\cite` vide oznake i `.bib` ključeve iz svih datoteka. Verzije i dalje spremaju samo glavni tekst |

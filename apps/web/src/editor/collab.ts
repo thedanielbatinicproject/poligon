@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Extension } from '@codemirror/state';
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
 import { keymap } from '@codemirror/view';
+import type { Awareness } from 'y-protocols/awareness';
 import { WebsocketProvider } from 'y-websocket';
 import * as Y from 'yjs';
 import type { CurrentUser } from '@poligon/shared';
@@ -9,7 +10,14 @@ import { userColor } from '../lib/format';
 
 export type CollabStatus =
   'connecting' | 'connected' | 'offline' | 'denied' | 'gone' | 'signed_out';
-export type Peer = { clientId: number; name: string; color: string; id?: number };
+export type Peer = {
+  clientId: number;
+  name: string;
+  color: string;
+  id?: number;
+  /** The shared text the peer has open (MAIN_TEXT or `file:<id>`). */
+  file?: string;
+};
 
 /** Close codes the server sends (see apps/server/src/realtime/yjs-server.ts). */
 const ACCESS_CHANGED = 4000;
@@ -17,9 +25,9 @@ const UNAUTHORIZED = 4401;
 const GONE = 4404;
 
 type Collab = {
-  extension: Extension | null;
-  /** The shared text; the editor must start from its current value. */
-  text: Y.Text | null;
+  /** The shared document: the main text and every editable project file. */
+  doc: Y.Doc | null;
+  awareness: Awareness | null;
   status: CollabStatus;
   synced: boolean;
   /** Synced at least once: the editor can show the text (and keeps working offline after). */
@@ -35,8 +43,8 @@ type Collab = {
  */
 export function useCollab(documentId: number, user: CurrentUser): Collab {
   const [state, setState] = useState<Collab>({
-    extension: null,
-    text: null,
+    doc: null,
+    awareness: null,
     status: 'connecting',
     synced: false,
     ready: false,
@@ -55,8 +63,6 @@ export function useCollab(documentId: number, user: CurrentUser): Collab {
         maxBackoffTime: 5000,
       },
     );
-    const text = doc.getText('codemirror');
-    const undoManager = new Y.UndoManager(text);
     const color = userColor(user.id);
     provider.awareness.setLocalStateField('user', {
       name: user.displayName,
@@ -65,13 +71,9 @@ export function useCollab(documentId: number, user: CurrentUser): Collab {
       id: user.id,
     });
 
-    const extension: Extension = [
-      yCollab(text, provider.awareness, { undoManager }),
-      keymap.of(yUndoManagerKeymap),
-    ];
     // The provider is an external connection; the editor binding is created with it.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setState((s) => ({ ...s, extension, text }));
+    setState((s) => ({ ...s, doc, awareness: provider.awareness }));
 
     const onStatus = ({ status }: { status: 'connected' | 'disconnected' | 'connecting' }) => {
       setState((s) =>
@@ -105,7 +107,9 @@ export function useCollab(documentId: number, user: CurrentUser): Collab {
       provider.awareness.getStates().forEach((st, clientId) => {
         if (clientId === doc.clientID) return;
         const u = st.user as { name?: string; color?: string; id?: number } | undefined;
-        if (u?.name) peers.push({ clientId, name: u.name, color: u.color ?? '#888', id: u.id });
+        const file = typeof st.file === 'string' ? st.file : undefined;
+        if (u?.name)
+          peers.push({ clientId, name: u.name, color: u.color ?? '#888', id: u.id, file });
       });
       setState((s) => ({ ...s, peers }));
     };
@@ -126,11 +130,10 @@ export function useCollab(documentId: number, user: CurrentUser): Collab {
     return () => {
       provider.awareness.off('change', onAwareness);
       provider.destroy();
-      undoManager.destroy();
       doc.destroy();
       setState({
-        extension: null,
-        text: null,
+        doc: null,
+        awareness: null,
         status: 'connecting',
         synced: false,
         ready: false,
@@ -141,4 +144,41 @@ export function useCollab(documentId: number, user: CurrentUser): Collab {
   }, [documentId, user.id, user.displayName]);
 
   return state;
+}
+
+/** The main text of a document; project files are `file:<id>` (see fileTextName). */
+export const MAIN_TEXT = 'codemirror';
+
+export type BoundText = {
+  name: string;
+  extension: Extension;
+  /** The shared text; the editor must start from its current value. */
+  text: Y.Text;
+};
+
+/**
+ * Bind the editor to one shared text of the document (the main file or a project file). Each
+ * text has its own undo history, so undo never reaches into another file.
+ */
+export function useCollabText(collab: Collab, name: string): BoundText | null {
+  const [bound, setBound] = useState<BoundText | null>(null);
+  const { doc, awareness } = collab;
+  useEffect(() => {
+    if (!doc || !awareness) return;
+    const text = doc.getText(name);
+    const undoManager = new Y.UndoManager(text);
+    awareness.setLocalStateField('file', name);
+    // Binding to an external Y.Doc: the editor is built from this state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setBound({
+      name,
+      text,
+      extension: [yCollab(text, awareness, { undoManager }), keymap.of(yUndoManagerKeymap)],
+    });
+    return () => {
+      undoManager.destroy();
+      setBound(null);
+    };
+  }, [doc, awareness, name]);
+  return bound?.name === name ? bound : null;
 }
