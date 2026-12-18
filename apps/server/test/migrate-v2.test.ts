@@ -6,6 +6,7 @@ import {
   auditAction,
   migrateV2,
   renumberVersions,
+  repairMojibake,
   rewriteFileReferences,
   uniqueName,
 } from '../src/migrate-v2/run.js';
@@ -61,6 +62,13 @@ describe('v2 migration helpers', () => {
     const doc1 = rows.filter((r) => r.documentId === 1).map((r) => r.versionNumber);
     expect(new Set(doc1).size).toBe(3);
     expect(rows.find((r) => r.id === 3)?.versionNumber).toBe(1);
+  });
+
+  it('repairs names v2 stored as mojibake', () => {
+    expect(repairMojibake('model_teÅ¾iÅ¡te.png')).toBe('model_težište.png');
+    expect(repairMojibake('model_težište.png')).toBe('model_težište.png');
+    expect(repairMojibake('café.png')).toBe('café.png');
+    expect(repairMojibake('slika.png')).toBe('slika.png');
   });
 
   it('finds a free file name', () => {

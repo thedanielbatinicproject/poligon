@@ -70,6 +70,13 @@ export function renumberVersions<
   return { rows: out, changed };
 }
 
+/** Undo UTF-8 text that was decoded as Latin-1; anything else comes back unchanged. */
+export function repairMojibake(text: string): string {
+  if (!/[\u00c2-\u00f4][\u0080-\u00bf]/.test(text) || /[^\u0000-\u00ff]/.test(text)) return text;
+  const decoded = Buffer.from(text, 'latin1').toString('utf8');
+  return decoded.includes('\uFFFD') ? text : decoded;
+}
+
 /** A name that is not yet taken in the document: "slika.png", "slika-2.png", … */
 export function uniqueName(name: string, taken: Set<string>): string {
   if (!taken.has(name)) return name;
@@ -158,6 +165,8 @@ export async function migrateV2(opts: MigrationOptions): Promise<MigrationReport
     const documentId = num(f.document_id);
     if (!docIds.has(documentId)) continue;
     const original = str(f.file_name);
+    // v2 stored UTF-8 names read as Latin-1 ("teÅ¾iÅ¡te" for "težište"); the disk has the same.
+    const repairedName = repairMojibake(original);
     const rel = path.join(str(f.file_path), original);
     const data = await source.readFile(rel);
     if (!data) {
@@ -166,7 +175,7 @@ export async function migrateV2(opts: MigrationOptions): Promise<MigrationReport
     }
     let checked;
     try {
-      checked = await checkUpload(original, data);
+      checked = await checkUpload(repairedName, data);
     } catch (err) {
       notes.push(
         `Datoteka odbijena (${(err as Error).message}): dokument ${documentId}, ${original}`,
@@ -178,6 +187,9 @@ export async function migrateV2(opts: MigrationOptions): Promise<MigrationReport
     const name = uniqueName(checked.name, taken);
     taken.add(name);
     if (name !== original) renames.push({ documentId, from: original, to: name });
+    if (repairedName !== original && repairedName !== name) {
+      renames.push({ documentId, from: repairedName, to: name });
+    }
     const key = await storage.save(data, checked.extension);
     copiedKeys.push(key);
     fileRows.push({
