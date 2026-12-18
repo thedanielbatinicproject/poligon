@@ -90,6 +90,23 @@ export function createApp({
   // Trust exactly the configured number of proxies, so req.ip cannot be spoofed via X-Forwarded-For.
   app.set('trust proxy', config.trustProxyHops);
 
+  // A secure session cookie is only sent over HTTPS. Behind a proxy that does not pass
+  // X-Forwarded-Proto, every request looks like plain HTTP: login answers 200 but no cookie is
+  // set, so nobody can stay signed in. Say so once in the log instead of failing silently.
+  if (config.session.secureCookie) {
+    let warned = false;
+    app.use((req, _res, next) => {
+      if (!warned && !req.secure && req.path.startsWith('/api/auth/login')) {
+        warned = true;
+        logger.warn(
+          'Login over a connection that is not HTTPS: the session cookie will not be set. ' +
+            'The reverse proxy must send "X-Forwarded-Proto: https" (proxy_set_header X-Forwarded-Proto $scheme;).',
+        );
+      }
+      next();
+    });
+  }
+
   const sessionStore = new PgSessionStore(db, config.session.ttlDays * 24 * 60 * 60 * 1000);
   const auth = new AuthService({ db, mailer, sessionStore, config, logger });
   const googleOidc = googleClient ?? (config.google ? createGoogleOidcClient(config.google) : null);
