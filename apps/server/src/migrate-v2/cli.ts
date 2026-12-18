@@ -14,25 +14,10 @@ import mysql from 'mysql2/promise';
 import { loadConfig } from '../config/env.js';
 import { createDatabase } from '../db/client.js';
 import { FileStorage } from '../storage/storage.js';
+import { openLiveText } from './leveldb.js';
 import { resolveUnder } from './paths.js';
 import { migrateV2 } from './run.js';
 import { V2_TABLES, type V2Row, type V2Source, type V2Table } from './source.js';
-
-type Closable = { close(): Promise<void> };
-
-async function openLiveText(dir: string): Promise<{ liveText: V2Source['liveText'] } & Closable> {
-  const { LeveldbPersistence } = await import('y-leveldb');
-  const persistence = new LeveldbPersistence(dir);
-  return {
-    async liveText(documentId) {
-      const doc = await persistence.getYDoc(String(documentId));
-      const text = doc.getText('codemirror').toString();
-      doc.destroy();
-      return text.length ? text : null;
-    },
-    close: () => persistence.destroy(),
-  };
-}
 
 async function main(): Promise<void> {
   const args = new Set(process.argv.slice(2));

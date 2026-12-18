@@ -12,7 +12,8 @@ import {
 } from '../src/migrate-v2/run.js';
 import type { V2Row, V2Source, V2Table } from '../src/migrate-v2/source.js';
 import { zonedToUtc } from '../src/migrate-v2/time.js';
-import { messages } from '../src/db/schema.js';
+import { eq } from 'drizzle-orm';
+import { documents as documentsTable, messages } from '../src/db/schema.js';
 import { setupTestApp } from './helpers.js';
 
 const t = setupTestApp();
@@ -350,5 +351,74 @@ describe('migrateV2', () => {
       String(e).includes('.'),
     );
     expect(leftovers).toEqual([]);
+  });
+});
+
+describe('restoring the v2 editor text', () => {
+  it('reads the "latex" text from LevelDB and replaces the document text, keeping the old as a version', async () => {
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const Y = await import('yjs');
+    const { LeveldbPersistence } = await import('y-leveldb');
+    const { openLiveText } = await import('../src/migrate-v2/leveldb.js');
+    const { restoreLiveText } = await import('../src/migrate-v2/live-text.js');
+
+    const { source } = fakeV2();
+    await migrateV2({
+      db: t.db,
+      storage: t.storage,
+      source: { ...source, liveText: async () => null },
+      timeZone: 'UTC',
+    });
+
+    const dir = mkdtempSync(join(tmpdir(), 'v2-yjs-'));
+    const ldb = new LeveldbPersistence(dir);
+    const doc10 = new Y.Doc();
+    doc10.getText('latex').insert(0, 'tekst iz editora');
+    await ldb.storeUpdate('10', Y.encodeStateAsUpdate(doc10));
+    const doc11 = new Y.Doc();
+    doc11.getText('codemirror').insert(0, 'x'); // same as the document: nothing to do
+    await ldb.storeUpdate('11', Y.encodeStateAsUpdate(doc11));
+    await ldb.destroy();
+
+    const live = await openLiveText(dir);
+    try {
+      const preview = await restoreLiveText({ db: t.db, liveText: live.liveText, apply: false });
+      expect(preview.map((d) => d.documentId)).toEqual([10]);
+      const [before] = await t.db.select().from(documentsTable).where(eq(documentsTable.id, 10));
+      expect(before?.latexContent).not.toBe('tekst iz editora');
+
+      await restoreLiveText({ db: t.db, liveText: live.liveText, apply: true });
+      const [after] = await t.db.select().from(documentsTable).where(eq(documentsTable.id, 10));
+      expect(after?.latexContent).toBe('tekst iz editora');
+      const saved = await t.db.execute(
+        sql`select latex_snapshot, label from document_versions where document_id = 10 order by version_number desc limit 1`,
+      );
+      expect(saved.rows[0]?.latex_snapshot).toBe(before?.latexContent);
+      expect(await restoreLiveText({ db: t.db, liveText: live.liveText, apply: false })).toEqual(
+        [],
+      );
+    } finally {
+      await live.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('says clearly when LevelDB is locked by another process', async () => {
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { LeveldbPersistence } = await import('y-leveldb');
+    const { openLiveText } = await import('../src/migrate-v2/leveldb.js');
+    const dir = mkdtempSync(join(tmpdir(), 'v2-yjs-'));
+    const holder = new LeveldbPersistence(dir);
+    await holder.getAllDocNames();
+    try {
+      await expect(openLiveText(dir)).rejects.toThrow(/fuser/);
+    } finally {
+      await holder.destroy();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
