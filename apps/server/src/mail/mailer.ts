@@ -35,15 +35,20 @@ export function createMailer(config: AppConfig['mail'], logger: Logger): Mailer 
         await transport.sendMail({ from: config.from, ...message });
       } catch (err) {
         // The SMTP server's reason goes to the log only; the client gets a plain message.
-        const e = err as { code?: string; responseCode?: number; response?: string };
+        const e = err as {
+          message?: string;
+          code?: string;
+          responseCode?: number;
+          response?: string;
+        };
         logger.error(
           {
-            err,
             to: message.to,
             subject: message.subject,
             smtpCode: e.code,
             smtpResponseCode: e.responseCode,
             smtpResponse: e.response,
+            reason: e.message,
           },
           'email could not be sent',
         );
