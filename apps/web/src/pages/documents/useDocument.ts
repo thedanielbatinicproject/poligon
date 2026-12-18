@@ -7,10 +7,11 @@ import { useSocketEvent } from '../../lib/realtime';
 export const docKey = (id: number) => ['documents', 'detail', id] as const;
 export const renderKey = (id: number) => ['documents', 'render', id] as const;
 
-export function useDocumentQuery(id: number) {
+export function useDocumentQuery(id: number, enabled = true) {
   return useQuery({
     queryKey: docKey(id),
     queryFn: async () => (await api.get<{ document: DocumentDetail }>(`/documents/${id}`)).document,
+    enabled,
   });
 }
 

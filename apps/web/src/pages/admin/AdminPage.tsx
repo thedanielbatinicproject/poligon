@@ -2,13 +2,26 @@ import { useSearchParams } from 'react-router';
 import { useI18n } from '../../lib/i18n';
 import { Tabs } from '../../ui/Tabs';
 import { AuditTab } from './AuditTab';
+import { DocumentsTab } from './DocumentsTab';
 import { DocumentTypesTab } from './DocumentTypesTab';
+import { FilesTab } from './FilesTab';
 import { OverviewTab } from './OverviewTab';
 import { SessionsTab } from './SessionsTab';
 import { UsersTab } from './UsersTab';
+import { VersionsTab } from './VersionsTab';
 
-type Tab = 'overview' | 'users' | 'types' | 'audit' | 'sessions';
-const TABS: Tab[] = ['overview', 'users', 'types', 'audit', 'sessions'];
+type Tab =
+  'overview' | 'users' | 'documents' | 'files' | 'versions' | 'types' | 'audit' | 'sessions';
+const TABS: Tab[] = [
+  'overview',
+  'users',
+  'documents',
+  'files',
+  'versions',
+  'types',
+  'audit',
+  'sessions',
+];
 
 export default function AdminPage() {
   const { t } = useI18n();
@@ -27,6 +40,9 @@ export default function AdminPage() {
         tabs={[
           { key: 'overview', label: t('Pregled', 'Overview') },
           { key: 'users', label: t('Korisnici', 'Users') },
+          { key: 'documents', label: t('Dokumenti', 'Documents') },
+          { key: 'files', label: t('Datoteke', 'Files') },
+          { key: 'versions', label: t('Verzije', 'Versions') },
           { key: 'types', label: t('Vrste dokumenata', 'Document types') },
           { key: 'audit', label: t('Zapis aktivnosti', 'Audit log') },
           { key: 'sessions', label: t('Sesije', 'Sessions') },
@@ -35,6 +51,9 @@ export default function AdminPage() {
       <div className="admin__body">
         {tab === 'overview' && <OverviewTab />}
         {tab === 'users' && <UsersTab />}
+        {tab === 'documents' && <DocumentsTab key={params.toString()} />}
+        {tab === 'files' && <FilesTab key={params.toString()} />}
+        {tab === 'versions' && <VersionsTab key={params.toString()} />}
         {tab === 'types' && <DocumentTypesTab />}
         {tab === 'audit' && <AuditTab />}
         {tab === 'sessions' && <SessionsTab />}

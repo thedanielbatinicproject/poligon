@@ -44,6 +44,9 @@ const emailTaken = () =>
 export const sessionHandle = sql<string>`substr(encode(sha256(convert_to(${sessions.sid}, 'UTF8')), 'hex'), 1, 24)`;
 
 /** Escape LIKE wildcards in user input. */
+const GOOGLE_EXISTS = sql<boolean>`exists (select 1 from ${oauthAccounts} where ${oauthAccounts.userId} = ${users.id} and ${oauthAccounts.provider} = 'google')`;
+const DOCUMENT_COUNT = sql<number>`(select count(*) from document_members m where m.user_id = ${users.id})::int`;
+
 function likePattern(q: string): string {
   return `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
@@ -108,7 +111,9 @@ export class UsersService {
       .select({
         user: users,
         hasLocalPassword: sql<boolean>`${localCredentials.userId} is not null`,
-        hasGoogle: sql<boolean>`exists (select 1 from ${oauthAccounts} where ${oauthAccounts.userId} = ${users.id} and ${oauthAccounts.provider} = 'google')`,
+        hasGoogle: GOOGLE_EXISTS,
+        documentCount: DOCUMENT_COUNT,
+        activeSessions: sql<number>`(select count(*) from sessions s where s.user_id = ${users.id} and s.expires_at > now())::int`,
       })
       .from(users)
       .leftJoin(localCredentials, eq(localCredentials.userId, users.id));
@@ -118,6 +123,8 @@ export class UsersService {
     user: typeof users.$inferSelect;
     hasLocalPassword: boolean;
     hasGoogle: boolean;
+    documentCount: number;
+    activeSessions: number;
   }): AdminUser {
     const u = row.user;
     return {
@@ -134,6 +141,8 @@ export class UsersService {
       hasGoogle: row.hasGoogle,
       createdAt: u.createdAt.toISOString(),
       lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
+      documentCount: row.documentCount,
+      activeSessions: row.activeSessions,
     };
   }
 
@@ -148,6 +157,21 @@ export class UsersService {
     if (query.role) filters.push(eq(users.role, query.role));
     if (query.disabled === 'true') filters.push(isNotNull(users.disabledAt));
     if (query.disabled === 'false') filters.push(isNull(users.disabledAt));
+    if (query.verified === 'true') filters.push(isNotNull(users.emailVerifiedAt));
+    if (query.verified === 'false') filters.push(isNull(users.emailVerifiedAt));
+    if (query.language) filters.push(eq(users.preferredLanguage, query.language));
+    if (query.login === 'password') filters.push(isNotNull(localCredentials.userId));
+    if (query.login === 'google') filters.push(GOOGLE_EXISTS);
+    if (query.login === 'none') {
+      filters.push(and(isNull(localCredentials.userId), sql`not ${GOOGLE_EXISTS}`)!);
+    }
+    if (query.activity === 'never') filters.push(isNull(users.lastLoginAt));
+    if (query.activity === 'active') {
+      filters.push(sql`${users.lastLoginAt} > now() - interval '30 days'`);
+    }
+    if (query.activity === 'inactive') {
+      filters.push(sql`${users.lastLoginAt} <= now() - interval '30 days'`);
+    }
     if (query.q) {
       const p = likePattern(query.q);
       filters.push(
@@ -160,13 +184,25 @@ export class UsersService {
       );
     }
     const where = filters.length ? and(...filters) : undefined;
+    const order = {
+      newest: [desc(users.createdAt), desc(users.id)],
+      oldest: [asc(users.createdAt), asc(users.id)],
+      name: [asc(users.lastName), asc(users.firstName), asc(users.id)],
+      email: [asc(users.email)],
+      lastLogin: [sql`${users.lastLoginAt} desc nulls last`, desc(users.id)],
+      documents: [desc(DOCUMENT_COUNT), desc(users.id)],
+    }[query.sort ?? 'newest'];
     const [rows, totals] = await Promise.all([
       this.adminSelect()
         .where(where)
-        .orderBy(desc(users.createdAt), desc(users.id))
+        .orderBy(...order)
         .limit(query.pageSize)
         .offset((query.page - 1) * query.pageSize),
-      this.db.select({ total: count() }).from(users).where(where),
+      this.db
+        .select({ total: count() })
+        .from(users)
+        .leftJoin(localCredentials, eq(localCredentials.userId, users.id))
+        .where(where),
     ]);
     return {
       items: rows.map((r) => this.toAdminUser(r)),

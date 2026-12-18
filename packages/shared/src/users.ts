@@ -50,6 +50,9 @@ export const adminUserSchema = z.object({
   hasGoogle: z.boolean(),
   createdAt: z.string(),
   lastLoginAt: z.string().nullable(),
+  /** Documents the user is a member of. */
+  documentCount: z.number().int(),
+  activeSessions: z.number().int(),
 });
 export type AdminUser = z.infer<typeof adminUserSchema>;
 
@@ -57,6 +60,13 @@ export const adminUserListQuerySchema = paginationQuerySchema.extend({
   q: z.string().trim().max(100).optional(),
   role: userRoleSchema.optional(),
   disabled: z.enum(['true', 'false']).optional(),
+  /** How the user signs in: a password, Google, or neither yet (invited, not set up). */
+  login: z.enum(['password', 'google', 'none']).optional(),
+  verified: z.enum(['true', 'false']).optional(),
+  /** active: signed in within 30 days; inactive: not in 30 days; never: never signed in. */
+  activity: z.enum(['active', 'inactive', 'never']).optional(),
+  language: languageSchema.optional(),
+  sort: z.enum(['newest', 'oldest', 'name', 'email', 'lastLogin', 'documents']).default('newest'),
 });
 export type AdminUserListQuery = z.infer<typeof adminUserListQuerySchema>;
 

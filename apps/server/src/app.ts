@@ -34,6 +34,7 @@ import { createFilesRouter } from './modules/files/files.routes.js';
 import { FilesService } from './modules/files/files.service.js';
 import { createDocumentTasksRouter, createTasksRouter } from './modules/tasks/tasks.routes.js';
 import { TasksService } from './modules/tasks/tasks.service.js';
+import { AdminContentService } from './modules/admin/admin-content.js';
 import { createAdminRouter } from './modules/admin/admin.routes.js';
 import { AdminService } from './modules/admin/admin.service.js';
 import { createPlaygroundRouter } from './modules/playground/playground.routes.js';
@@ -191,7 +192,7 @@ export function createApp({
   );
   api.use('/users', createUsersRouter(usersService, auth, new PreferencesService(db)));
   api.use('/admin/users', createAdminUsersRouter(usersService));
-  api.use('/admin', createAdminRouter(adminService));
+  api.use('/admin', createAdminRouter(adminService, new AdminContentService(db)));
   api.use('/documents/:id/files', createFilesRouter(filesService, config.maxUploadBytes));
   api.use('/documents/:id/versions', createVersionsRouter(versionsService, renderService));
   api.use('/documents/:id', createRenderRouter(renderService, limits.render));

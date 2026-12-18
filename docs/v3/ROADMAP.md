@@ -11,8 +11,8 @@
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
 | **Faza** | 6: v3 u produkciji; ostaje automatski deploy i čišćenje |
-| **Zadnje napravljeno** | Vraćena mentorska stranica (`/mentor`) i javni link na PDF (`/d/<token>`); povijest statusa i zapis aktivnosti s pretragom, filterima i stranicama |
-| **Sljedeći korak** | Detaljniji admin panel (više pretraga, filtera i radnji). Zatim čišćenje: stari socket subdomen, debug logovi, vanjski portovi (5432, 5050, 9191), stari aaPanel Node projekti. Odgođeno: drugi prolaz LuaLaTeX-a na VPS-u |
+| **Zadnje napravljeno** | Detaljniji admin panel: novi odjeljci Dokumenti, Datoteke i Verzije, više filtera za korisnike i sesije, aktivnost po danima na pregledu |
+| **Sljedeći korak** | Čišćenje: stari socket subdomen, debug logovi, vanjski portovi (5432, 5050, 9191), stari aaPanel Node projekti. Odgođeno: drugi prolaz LuaLaTeX-a na VPS-u |
 | **Blokirano na** | Radnje na VPS-u i u GitHub postavkama (popis: „Na VPS-u” niže) |
 
 ---
@@ -276,3 +276,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-18 | Automatski deploy uključen: push na `main` → CI → deploy preko SSH ključa koji smije samo `deploy <commit>` |
 | 2026-12-18 | Povijest statusa i zapis aktivnosti (dokument i admin): pretraga, filteri (radnja, korisnik, vrsta objekta, datumi), redoslijed, stranice i čitljivi detalji. Prijava je mala kartica u sredini, gumb za Google uvijek se vidi (isključen dok Google nije podešen), gumb „Spremi ocjenu” poravnat |
 | 2026-12-18 | Vraćena mentorska stranica `/mentor` (mentori i admini): brojevi po statusu, popis s pretragom (naslov, sažetak, #ID), vrstom, redoslijedom i stranicama; desno cijelo upravljanje odabranim dokumentom (podaci, status i ocjena, članovi, zadaci, verzije, datoteke, povijest, brisanje). Vraćen javni link na zadnji PDF (`/d/<token>`): uključuju ga vlasnik i mentori, može se zamijeniti ili isključiti. Stari v2 linkovi ne rade (token je sad nasumičan, ne izveden iz ID-a). Migracija `0005_share_links` |
+| 2026-12-18 | Admin panel proširen. Novi odjeljci: **Dokumenti** (svi dokumenti, brojevi po statusu, pretraga po naslovu, sažetku, članu ili #ID-u, filteri vrsta, jezik, ocjena, stanje PDF-a, javni link, član; redoslijed po izmjeni, veličini, broju datoteka, verzija ili članova; ljudi, datoteke, verzije, zadaci i zadnje kompajliranje u tablici), **Datoteke** (sve učitane datoteke, zbroj po vrsti i ukupno, filteri veličina i tko je učitao, preuzimanje i brisanje), **Verzije** (sve spremljene verzije, filteri PDF, autor i datumi, preuzimanje PDF-a). Korisnici: filteri način prijave, potvrđen email, aktivnost i jezik, redoslijed, broj dokumenata i sesija. Sesije: pretraga, filter neaktivnosti, redoslijed, odjava korisnika sa svih uređaja. Pregled: aktivnost po danima (14/30/90 dana), stanje kompajliranja, najveći dokumenti, pločice vode na pripadne popise |

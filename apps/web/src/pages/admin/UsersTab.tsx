@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AdminUser, Language, Page, UserRole, UserSession } from '@poligon/shared';
 import { userRoleSchema } from '@poligon/shared';
 import { api, qs } from '../../lib/api';
-import { formatDateTime } from '../../lib/format';
+import { formatDate, formatDateTime } from '../../lib/format';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
 import { useToast } from '../../lib/toast';
@@ -14,7 +15,17 @@ import { useConfirm } from '../../ui/confirm';
 import { SelectField, TextField } from '../../ui/Field';
 import { Modal } from '../../ui/Modal';
 import { Loading, QueryView } from '../../ui/states';
+import { FilterSelect } from '../../ui/FilterSelect';
 import { Pager } from '../../ui/Pager';
+
+type Filters = {
+  login: '' | 'password' | 'google' | 'none';
+  verified: '' | 'true' | 'false';
+  activity: '' | 'active' | 'inactive' | 'never';
+  language: '' | Language;
+  sort: 'newest' | 'oldest' | 'name' | 'email' | 'lastLogin' | 'documents';
+};
+const NO_FILTERS: Filters = { login: '', verified: '', activity: '', language: '', sort: 'newest' };
 
 export function UsersTab() {
   const { t, lang } = useI18n();
@@ -25,7 +36,9 @@ export function UsersTab() {
   const [q, setQ] = useState('');
   const [role, setRole] = useState<UserRole | ''>('');
   const [disabled, setDisabled] = useState<'' | 'true' | 'false'>('');
+  const [more, setMore] = useState<Filters>(NO_FILTERS);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [bulkRole, setBulkRole] = useState<UserRole>('student');
   const [editing, setEditing] = useState<number | null>(null);
@@ -40,9 +53,9 @@ export function UsersTab() {
   }, [search]);
 
   const users = useQuery({
-    queryKey: ['admin', 'users', q, role, disabled, page],
+    queryKey: ['admin', 'users', q, role, disabled, more, page, pageSize],
     queryFn: () =>
-      api.get<Page<AdminUser>>(`/admin/users${qs({ q, role, disabled, page, pageSize: 50 })}`),
+      api.get<Page<AdminUser>>(`/admin/users${qs({ q, role, disabled, ...more, page, pageSize })}`),
     placeholderData: keepPreviousData,
   });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
@@ -60,6 +73,18 @@ export function UsersTab() {
     },
     onError: toast.error,
   });
+
+  const setFilter = (patch: Partial<Filters>) => {
+    setMore((m) => ({ ...m, ...patch }));
+    setPage(1);
+  };
+  const clearFilters = () => {
+    setSearch('');
+    setRole('');
+    setDisabled('');
+    setMore(NO_FILTERS);
+    setPage(1);
+  };
 
   const toggle = (id: number) =>
     setSelected((s) => {
@@ -108,6 +133,66 @@ export function UsersTab() {
           <option value="false">{t('Aktivni', 'Active')}</option>
           <option value="true">{t('Onemogućeni', 'Disabled')}</option>
         </select>
+        <FilterSelect
+          label={t('Način prijave', 'Sign-in method')}
+          value={more.login}
+          onChange={(login) => setFilter({ login })}
+          options={[
+            ['', t('Svi načini prijave', 'Any sign-in')],
+            ['password', t('Lozinka', 'Password')],
+            ['google', 'Google'],
+            ['none', t('Bez prijave (pozvan)', 'None yet (invited)')],
+          ]}
+        />
+        <FilterSelect
+          label={t('Email', 'Email')}
+          value={more.verified}
+          onChange={(verified) => setFilter({ verified })}
+          options={[
+            ['', t('Email: svi', 'Email: all')],
+            ['true', t('Potvrđen email', 'Verified email')],
+            ['false', t('Nepotvrđen email', 'Unverified email')],
+          ]}
+        />
+        <FilterSelect
+          label={t('Aktivnost', 'Activity')}
+          value={more.activity}
+          onChange={(activity) => setFilter({ activity })}
+          options={[
+            ['', t('Bilo kad prijavljeni', 'Any activity')],
+            ['active', t('Prijavljeni u 30 dana', 'Signed in within 30 days')],
+            ['inactive', t('Neaktivni 30+ dana', 'Inactive 30+ days')],
+            ['never', t('Nikad prijavljeni', 'Never signed in')],
+          ]}
+        />
+        <FilterSelect
+          label={t('Jezik', 'Language')}
+          value={more.language}
+          onChange={(language) => setFilter({ language })}
+          options={[
+            ['', t('Svi jezici', 'All languages')],
+            ['hr', 'Hrvatski'],
+            ['en', 'English'],
+          ]}
+        />
+        <FilterSelect
+          label={t('Redoslijed', 'Order')}
+          value={more.sort}
+          onChange={(sort) => setFilter({ sort })}
+          options={[
+            ['newest', t('Najnoviji', 'Newest')],
+            ['oldest', t('Najstariji', 'Oldest')],
+            ['name', t('Prezime', 'Last name')],
+            ['email', 'Email'],
+            ['lastLogin', t('Zadnja prijava', 'Last login')],
+            ['documents', t('Broj dokumenata', 'Document count')],
+          ]}
+        />
+        {(role || disabled || search || JSON.stringify(more) !== JSON.stringify(NO_FILTERS)) && (
+          <Button size="sm" variant="link" onClick={clearFilters}>
+            {t('Očisti filtere', 'Clear filters')}
+          </Button>
+        )}
         <span className="grow" />
         <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
           {t('Novi korisnik', 'New user')}
@@ -155,6 +240,9 @@ export function UsersTab() {
                     <th>Email</th>
                     <th>{t('Uloga', 'Role')}</th>
                     <th>{t('Prijava', 'Sign-in')}</th>
+                    <th className="num">{t('Dokumenti', 'Documents')}</th>
+                    <th className="num">{t('Sesije', 'Sessions')}</th>
+                    <th>{t('Registriran', 'Joined')}</th>
                     <th>{t('Zadnja prijava', 'Last login')}</th>
                   </tr>
                 </thead>
@@ -189,6 +277,15 @@ export function UsersTab() {
                           .filter(Boolean)
                           .join(', ') || '—'}
                       </td>
+                      <td className="num">
+                        {u.documentCount > 0 ? (
+                          <Link to={`/admin?tab=documents&userId=${u.id}`}>{u.documentCount}</Link>
+                        ) : (
+                          <span className="muted">0</span>
+                        )}
+                      </td>
+                      <td className="num muted">{u.activeSessions}</td>
+                      <td className="muted small">{formatDate(u.createdAt, lang)}</td>
                       <td className="muted small">
                         {u.lastLoginAt ? formatDateTime(u.lastLoginAt, lang) : '—'}
                       </td>
@@ -197,7 +294,16 @@ export function UsersTab() {
                 </tbody>
               </table>
             </div>
-            <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
+            <Pager
+              page={data.page}
+              pageSize={data.pageSize}
+              total={data.total}
+              onPage={setPage}
+              onPageSize={(n) => {
+                setPageSize(n);
+                setPage(1);
+              }}
+            />
           </>
         )}
       </QueryView>
