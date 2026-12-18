@@ -12,7 +12,7 @@
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
 | **Faza** | 6: v3 u produkciji; ostaje automatski deploy i čišćenje |
 | **Zadnje napravljeno** | Brže kompajliranje (pomoćne datoteke u memoriji, cache fontova za LuaLaTeX, fontconfig u sandboxu) i alat za mjerenje na serveru (`bench-cli`) |
-| **Sljedeći korak** | Vlasnik: stara povijest `main` kao grana `v2-main-final` (commit `8e37b09`), zadana grana `main`, deploy ključ, tajne i `DEPLOY_ENABLED`; zatim čišćenje (stari socket subdomen, debug logovi, vanjski portovi). Odgođeno: drugi prolaz LuaLaTeX-a na VPS-u |
+| **Sljedeći korak** | Čišćenje: stari socket subdomen, debug logovi, vanjski portovi (5432, 5050, 9191), stari aaPanel Node projekti. Odgođeno: drugi prolaz LuaLaTeX-a na VPS-u |
 | **Blokirano na** | Radnje na VPS-u i u GitHub postavkama (popis: „Na VPS-u” niže) |
 
 ---
@@ -169,7 +169,7 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 - [ ] Postavljanje po `docs/v3/DEPLOY.md` (koraci 1–7)
 - [ ] Zona v2 MySQL-a (`SELECT @@global.time_zone, NOW(), UTC_TIMESTAMP();`) za `V2_TIMEZONE`
 - [ ] 6.4 staging, migracija, prebacivanje; tek nakon migracije ugasiti stari socket servis (3.5)
-- [ ] 6.3c `main` grana i zadana grana u GitHubu, zatim `DEPLOY_ENABLED=true`
+- [x] 6.3c `main` grana i zadana grana u GitHubu, zatim `DEPLOY_ENABLED=true`
 - [ ] Zatvoriti vanjske portove baza i alata; počistiti stare logove
 
 ### Faza 7: Poligon+ (u smjeru Overleafa, nakon stabilnog v3)
@@ -273,3 +273,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-18 | Mjerenje na VPS-u: nema steala ni čekanja diska, ali je svaki korak 3–4× sporiji nego lokalno (spor CPU, velik TeX Live). LuaLaTeX sad uči fontove koje dokument treba, a cache ih nema: iz radnog direktorija uzima samo ime fonta, a pretvorbu radi servis izvan sandboxa (najviše 40 fontova po procesu). Alat za mjerenje mjeri i dijelove pokretanja, steal, preambulu i razloge ponovnog prolaza |
 | 2026-12-18 | Mjerenje na VPS-u završeno. Izmjena teksta: pdflatex 2,5 s, XeLaTeX 3,5 s, LuaLaTeX 6,4 s; prvo kompajliranje dokumenta 5–7 s. VPS je 3–4× sporiji od razvojnog okruženja (bez steala i čekanja diska). Otvoreno: LuaLaTeX na VPS-u i dalje radi drugi prolaz jer `lmroman12-regular` ne ulazi u zajednički cache (pretvorba koju radi servis tamo ne uspijeva, lokalno uspijeva); odgođeno |
 | 2026-12-18 | 6.3c: `main` je prepisan granom v3 (prije: `8e37b09`, stara v2 povijest; čuva se kao grana `v2-main-final`, `scalable-branch` ostaje). Tagove i zadanu granu postavlja vlasnik u GitHubu |
+| 2026-12-18 | Automatski deploy uključen: push na `main` → CI → deploy preko SSH ključa koji smije samo `deploy <commit>` |
