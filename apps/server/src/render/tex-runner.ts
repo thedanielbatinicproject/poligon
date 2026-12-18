@@ -101,27 +101,44 @@ export class LocalTexRunner implements TexRunner {
   private async buildFontCache(): Promise<string | null> {
     const root = this.config.fontCacheDir;
     if (!root) return null;
-    const ready = path.join(root, 'texmf-var');
+    const ready = path.join(root, FONT_CACHE_VERSION);
     if (await exists(path.join(ready, FONT_NAMES_DIR))) return ready;
     const building = path.join(root, `building-${process.pid}`);
     await fs.rm(building, { recursive: true, force: true });
     await fs.mkdir(building, { recursive: true });
+    const env = {
+      PATH: texEnvironment(building, this.config.texBinDir).PATH!,
+      HOME: building,
+      LANG: 'C.UTF-8',
+      TEXMFVAR: building,
+      TEXMFCACHE: building,
+    };
     const result = await runProcess(this.bin('luaotfload-tool'), ['--update'], {
       cwd: building,
-      env: {
-        PATH: texEnvironment(building, this.config.texBinDir).PATH!,
-        HOME: building,
-        LANG: 'C.UTF-8',
-        TEXMFVAR: building,
-        TEXMFCACHE: building,
-      },
+      env,
       timeoutMs: 30 * 60_000,
     });
     if (result.exitCode !== 0 || !(await exists(path.join(building, FONT_NAMES_DIR)))) {
       await fs.rm(building, { recursive: true, force: true });
       return null;
     }
-    await fs.rm(ready, { recursive: true, force: true });
+    // luaotfload also converts every font it loads into its own format, again on each compile.
+    // Convert the fonts most documents use once, with a fixed document of our own.
+    const warmup = path.join(building, 'warmup');
+    await fs.mkdir(warmup);
+    await fs.writeFile(path.join(warmup, 'warmup.tex'), FONT_WARMUP_TEX);
+    await runProcess(
+      this.bin('lualatex'),
+      ['-no-shell-escape', '-interaction=batchmode', 'warmup.tex'],
+      { cwd: warmup, env, timeoutMs: 10 * 60_000 },
+    ).catch(() => null);
+    await fs.rm(warmup, { recursive: true, force: true });
+    // Older versions of the cache go; this one replaces them.
+    for (const entry of await fs.readdir(root)) {
+      if (path.join(root, entry) !== building) {
+        await fs.rm(path.join(root, entry), { recursive: true, force: true });
+      }
+    }
     await fs.rename(building, ready);
     return ready;
   }
@@ -132,8 +149,8 @@ export class LocalTexRunner implements TexRunner {
     if (!this.fontCacheReady) return;
     await fs
       .cp(
-        path.join(this.fontCacheReady, FONT_NAMES_DIR),
-        path.join(workDir, '.texmf-var', FONT_NAMES_DIR),
+        path.join(this.fontCacheReady, FONT_CACHE_DIR),
+        path.join(workDir, '.texmf-var', FONT_CACHE_DIR),
         { recursive: true },
       )
       .catch(() => {});
@@ -290,7 +307,20 @@ export class LocalTexRunner implements TexRunner {
 }
 
 /** Where luaotfload keeps its font names database, under a TEXMFCACHE directory. */
-const FONT_NAMES_DIR = 'luatex-cache/generic/names';
+const FONT_CACHE_DIR = 'luatex-cache';
+const FONT_NAMES_DIR = `${FONT_CACHE_DIR}/generic/names`;
+/** Bump when the cache's contents change, so a server rebuilds the one it already has. */
+const FONT_CACHE_VERSION = 'v2';
+
+/** Loads the default fonts (text, bold, italic, small caps, sans, mono, math) once. */
+const FONT_WARMUP_TEX = String.raw`\documentclass{article}
+\usepackage{fontspec}
+\IfFileExists{unicode-math.sty}{\usepackage{unicode-math}}{}
+\begin{document}
+Ab \textbf{Ab} \textit{Ab} \textbf{\textit{Ab}} \textsc{Ab} \textsl{Ab}
+\textsf{Ab \textbf{Ab} \textit{Ab}} \texttt{Ab \textbf{Ab}} $x^2 + \int_0^1 f(x)\,dx$
+\end{document}
+`;
 
 function exists(p: string): Promise<boolean> {
   return fs.access(p).then(
@@ -310,6 +340,8 @@ const BWRAP_READONLY = [
   '/etc/texmf',
   '/etc/alternatives',
   '/etc/fonts',
+  // fontconfig's cache: without it XeLaTeX rescans every font on the system on each run.
+  '/var/cache/fontconfig',
   '/var/lib/texmf',
 ];
 

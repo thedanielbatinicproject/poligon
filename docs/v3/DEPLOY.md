@@ -89,7 +89,8 @@ Admin → Pregled, odjeljak Sustav, mora pisati „latexmk (bwrap)”.
 
 Za LuaLaTeX servis pri pokretanju sam izgradi bazu imena fontova (`luaotfload-tool --update`) u
 `STORAGE_DIR/cache/luaotfload`. Prvi put to traje nekoliko minuta; dok ne završi, LuaLaTeX je spor
-kao da cachea nema. Nakon instalacije novih fontova obriši taj direktorij i restartaj servis.
+kao da cachea nema. Nakon instalacije novih fontova obriši taj direktorij, pokreni `fc-cache -f` (kao root,
+za XeLaTeX) i restartaj servis.
 
 ### 4. Konfiguracija
 

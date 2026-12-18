@@ -156,6 +156,12 @@ describe.skipIf(!hasLatexmk())(`TeX sandbox (real latexmk, ${sandbox})`, () => {
     600_000,
   );
 
+  it('bwrap shows fontconfig its system cache, read-only (XeLaTeX would rescan every font)', () => {
+    const args = runner.bwrapArgs('/work', {});
+    const i = args.indexOf('/var/cache/fontconfig');
+    expect(args[i - 1]).toBe('--ro-bind-try');
+  });
+
   it('does not write files outside the working directory', async () => {
     const target = path.join(os.tmpdir(), `poligon-escape-${process.pid}.txt`);
     await compile(
