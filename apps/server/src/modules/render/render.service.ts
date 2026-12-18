@@ -28,6 +28,14 @@ const LOG_TAIL_BYTES = 200 * 1024;
 /** Playground compiles waiting beyond this are refused rather than queued. */
 const MAX_WAITING_STANDALONE = 20;
 
+/**
+ * Files TeX leaves for the next run (.aux, .toc, .fdb_latexmk, …) are kept per document and
+ * engine, so a recompile usually needs one TeX pass instead of two or three. Bounded in memory.
+ */
+const LEFTOVER_DOCUMENTS = 64;
+const LEFTOVER_FILE_BYTES = 4 * 1024 * 1024;
+const LEFTOVER_TOTAL_BYTES = 16 * 1024 * 1024;
+
 type RenderRow = typeof documentRenders.$inferSelect;
 export type CompileOutcome = {
   pdf: Buffer | null;
@@ -63,6 +71,7 @@ export function sourceHash(engine: TexEngine, source: Source): string {
 
 export class RenderService {
   private texAvailable: boolean | null = null;
+  private readonly leftovers = new Map<string, Map<string, Buffer>>();
   private lastError: string | null = null;
 
   constructor(private readonly deps: RenderDeps) {}
@@ -217,7 +226,12 @@ export class RenderService {
       .where(eq(documentRenders.documentId, documentId));
     await this.publish(documentId);
 
-    const outcome = await this.runTex(source, engine);
+    const outcome = await this.runTex(
+      source,
+      engine,
+      this.deps.timeoutMs,
+      `${documentId}:${engine}`,
+    );
     const finishedAt = new Date();
     const durationMs = finishedAt.getTime() - startedAt.getTime();
     const common = {
@@ -281,6 +295,7 @@ export class RenderService {
     source: Source,
     engine: TexEngine,
     timeoutMs = this.deps.timeoutMs,
+    leftoversKey?: string,
   ): Promise<CompileOutcome> {
     if (this.texAvailable === false && !(await this.checkAvailability())) {
       return {
@@ -292,6 +307,9 @@ export class RenderService {
     }
     const workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'poligon-render-'));
     try {
+      // Earlier runs' auxiliary files first; the document's own files then win any name clash.
+      const kept = leftoversKey ? this.leftovers.get(leftoversKey) : undefined;
+      for (const [name, data] of kept ?? []) await fs.writeFile(path.join(workDir, name), data);
       const skipped: Diagnostic[] = [];
       for (const file of source.files) {
         if (file.name.startsWith(`${JOB_NAME}.`)) {
@@ -333,8 +351,11 @@ export class RenderService {
           ? await fs.readFile(path.join(workDir, `${JOB_NAME}.pdf`)).catch(() => null)
           : null;
       if (pdf && pdf.subarray(0, 5).toString('latin1') === '%PDF-') {
+        if (leftoversKey) await this.keepLeftovers(leftoversKey, workDir, source);
         return { pdf, error: null, diagnostics, log };
       }
+      // A failed run can leave a broken .aux that would fail the next one too.
+      if (leftoversKey) this.leftovers.delete(leftoversKey);
       return {
         pdf: null,
         error: summarizeFailure(diagnostics, 'Kompajliranje nije uspjelo'),
@@ -347,6 +368,34 @@ export class RenderService {
       return { pdf: null, error: 'Greška pri pokretanju LaTeX-a', diagnostics: [], log: '' };
     } finally {
       await fs.rm(workDir, { recursive: true, force: true });
+    }
+  }
+
+  /** Forget every kept auxiliary file (tests reuse document ids after emptying the tables). */
+  forgetLeftovers(): void {
+    this.leftovers.clear();
+  }
+
+  private async keepLeftovers(key: string, workDir: string, source: Source): Promise<void> {
+    const inputs = new Set([
+      ...source.files.map((f) => f.name),
+      `${JOB_NAME}.tex`,
+      `${JOB_NAME}.pdf`,
+      `${JOB_NAME}.log`,
+    ]);
+    const files = new Map<string, Buffer>();
+    let total = 0;
+    for (const entry of await fs.readdir(workDir, { withFileTypes: true })) {
+      if (!entry.isFile() || inputs.has(entry.name)) continue;
+      const data = await fs.readFile(path.join(workDir, entry.name));
+      if (data.length > LEFTOVER_FILE_BYTES || total + data.length > LEFTOVER_TOTAL_BYTES) continue;
+      total += data.length;
+      files.set(entry.name, data);
+    }
+    this.leftovers.delete(key); // re-insert as the most recent
+    this.leftovers.set(key, files);
+    while (this.leftovers.size > LEFTOVER_DOCUMENTS) {
+      this.leftovers.delete(this.leftovers.keys().next().value!);
     }
   }
 

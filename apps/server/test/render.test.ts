@@ -25,6 +25,7 @@ class FakeTex implements TexRunner {
       return { exitCode: 12, timedOut: false, output: '' };
     }
     await fs.writeFile(path.join(workDir, `${jobName}.pdf`), PDF);
+    await fs.writeFile(path.join(workDir, `${jobName}.aux`), `\\relax % ${engine}`);
     return { exitCode: 0, timedOut: false, output: '' };
   }
 }
@@ -34,6 +35,7 @@ const t = setupTestApp({}, { texRunner: tex });
 
 async function setup() {
   tex.runs = [];
+  t.render.forgetLeftovers();
   const type = await createDocumentType(t);
   const mentor = await createUser(t, 'mentor');
   const student = await createUser(t, 'student');
@@ -123,6 +125,28 @@ describe('rendering', () => {
     await s.mentor.agent.get(`/api/documents/${s.id}/pdf`).expect(200);
     const log = await s.mentor.agent.get(`/api/documents/${s.id}/render/log`).expect(200);
     expect(log.text).toContain('Undefined control sequence');
+  });
+
+  it('keeps the auxiliary files for the next compile of the same document and engine', async () => {
+    const s = await setup();
+    const typeId = (await s.mentor.agent.get(`/api/documents/${s.id}`)).body.document.type.id;
+    const other = (
+      await s.mentor.agent.post('/api/documents').send({ title: 'Drugi', typeId }).expect(201)
+    ).body.document as { id: number };
+    const compile = async (id: number, latexContent: string, engine = 'pdflatex') => {
+      await s.mentor.agent.put(`/api/documents/${id}/content`).send({ latexContent });
+      await s.mentor.agent.post(`/api/documents/${id}/render`).send({ engine });
+      await t.render.idle();
+      return tex.runs.at(-1)!.files;
+    };
+    expect(await compile(s.id, 'a')).toEqual(['poligon-root.tex']);
+    expect(await compile(s.id, 'b')).toEqual(['poligon-root.aux', 'poligon-root.tex']);
+    // Not another document's, not another engine's.
+    expect(await compile(other.id, 'c')).toEqual(['poligon-root.tex']);
+    expect(await compile(s.id, 'd', 'xelatex')).toEqual(['poligon-root.tex']);
+    // A failed compile forgets them: its .aux may be broken.
+    await compile(s.id, 'e \\fail');
+    expect(await compile(s.id, 'f')).toEqual(['poligon-root.tex']);
   });
 
   it('copies the uploaded files next to the text, except reserved names', async () => {
