@@ -47,7 +47,8 @@ export function Header() {
     setMenuOpen(false);
     try {
       await logout();
-      navigate('/');
+      // After the user is cleared: a protected page would otherwise send us to /login first.
+      setTimeout(() => navigate('/', { replace: true }), 0);
     } catch (err) {
       toast.error(err);
     }

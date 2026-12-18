@@ -54,8 +54,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
   const logout = useCallback(async () => {
     await api.post('/auth/logout');
-    queryClient.clear();
+    // Set the user on the query the page is watching first. clear() would remove that query,
+    // and the header would keep showing the old user from it until a reload.
     queryClient.setQueryData(ME_KEY, null);
+    queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' });
   }, [queryClient]);
 
   return (
