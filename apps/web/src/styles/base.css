@@ -101,6 +101,13 @@ code {
   width: min(1100px, 100% - 32px);
   margin: 24px auto 48px;
   flex: 1;
+  animation: page-in 0.3s ease backwards;
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 .page--wide {
   width: min(1700px, 100% - 24px);

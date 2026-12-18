@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import {
+  acceptCompletion,
   autocompletion,
   closeBrackets,
   closeBracketsKeymap,
@@ -23,7 +24,7 @@ import {
   lineNumbers,
   rectangularSelection,
 } from '@codemirror/view';
-import type { Diagnostic } from '@poligon/shared';
+import type { Diagnostic, DocumentViewState } from '@poligon/shared';
 import { latexCompletionSource } from './completions';
 import { poligonHighlight, poligonTheme } from './theme';
 
@@ -42,7 +43,16 @@ type Props = {
   /** Names of uploaded files, for \includegraphics completion. */
   files?: string[];
   onChange?: (text: string) => void;
+  /** Ctrl/Cmd+S. Without it the shortcut still keeps the browser's "save page" away. */
+  onSave?: () => void;
+  /** Ctrl/Cmd+E and Ctrl/Cmd+Enter. */
   onCompile?: () => void;
+  /** Offer `\insertimage`, which asks for one of the document's images. */
+  onInsertImage?: () => void;
+  /** Cursor and scroll position to restore when the editor opens. */
+  initialView?: DocumentViewState;
+  /** Called on every cursor move or scroll; debounce on the receiving side. */
+  onViewChange?: (view: { anchor: number; head: number; scrollTop: number }) => void;
   onReady?: (handle: EditorHandle | null) => void;
   label: string;
 };
@@ -72,7 +82,11 @@ export function LatexEditor({
   diagnostics,
   files,
   onChange,
+  onSave,
   onCompile,
+  onInsertImage,
+  initialView,
+  onViewChange,
   onReady,
   label,
 }: Props) {
@@ -80,12 +94,16 @@ export function LatexEditor({
   const viewRef = useRef<EditorView | null>(null);
   const readOnlyCompartment = useRef(new Compartment());
   // Latest callbacks without rebuilding the editor.
-  const callbacks = useRef({ onChange, onCompile, files });
+  const callbacks = useRef({ onChange, onSave, onCompile, onInsertImage, onViewChange, files });
   useLayoutEffect(() => {
-    callbacks.current = { onChange, onCompile, files };
+    callbacks.current = { onChange, onSave, onCompile, onInsertImage, onViewChange, files };
   });
 
   useEffect(() => {
+    const reportView = (view: EditorView) => {
+      const { anchor, head } = view.state.selection.main;
+      callbacks.current.onViewChange?.({ anchor, head, scrollTop: view.scrollDOM.scrollTop });
+    };
     const extensions: Extension[] = [
       lineNumbers(),
       highlightActiveLineGutter(),
@@ -108,12 +126,25 @@ export function LatexEditor({
       poligonTheme,
       poligonHighlight,
       autocompletion({
-        override: [latexCompletionSource({ files: () => callbacks.current.files ?? [] })],
+        override: [
+          latexCompletionSource({
+            files: () => callbacks.current.files ?? [],
+            insertImage: () => callbacks.current.onInsertImage,
+          }),
+        ],
         icons: false,
       }),
       keymap.of([
         {
           key: 'Mod-s',
+          preventDefault: true,
+          run: () => {
+            callbacks.current.onSave?.();
+            return true;
+          },
+        },
+        {
+          key: 'Mod-e',
           preventDefault: true,
           run: () => {
             callbacks.current.onCompile?.();
@@ -122,11 +153,14 @@ export function LatexEditor({
         },
         {
           key: 'Mod-Enter',
+          preventDefault: true,
           run: () => {
             callbacks.current.onCompile?.();
             return true;
           },
         },
+        // Tab takes the highlighted suggestion; without one it indents (indentWithTab below).
+        { key: 'Tab', run: acceptCompletion },
         ...closeBracketsKeymap,
         ...defaultKeymap,
         ...searchKeymap,
@@ -140,6 +174,13 @@ export function LatexEditor({
       EditorView.contentAttributes.of({ 'aria-label': label }),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) callbacks.current.onChange?.(u.state.doc.toString());
+        if (u.selectionSet || u.docChanged) reportView(u.view);
+      }),
+      EditorView.domEventHandlers({
+        scroll: (_e, view) => {
+          reportView(view);
+          return false;
+        },
       }),
     ];
     // Yjs brings its own undo manager; a local history would undo other people's edits.
@@ -151,6 +192,7 @@ export function LatexEditor({
       parent: host.current!,
     });
     viewRef.current = view;
+    if (initialView) restoreView(view, initialView);
     onReady?.({ view });
     return () => {
       onReady?.(null);
@@ -177,6 +219,22 @@ export function LatexEditor({
   }, [diagnostics, collab]);
 
   return <div className="editor-host" ref={host} />;
+}
+
+/** Put the cursor and scroll back where they were; positions past the end are clamped. */
+export function restoreView(view: EditorView, state: DocumentViewState) {
+  const max = view.state.doc.length;
+  const anchor = Math.min(state.anchor, max);
+  const head = Math.min(state.head, max);
+  view.dispatch({ selection: { anchor, head } });
+  view.focus();
+  // Scroll once the editor has measured its lines; scrollTop on an unmeasured editor is lost.
+  view.requestMeasure({
+    read: () => null,
+    write: () => {
+      view.scrollDOM.scrollTop = state.scrollTop;
+    },
+  });
 }
 
 /** Move the cursor to a line and show it (clicking a diagnostic). */

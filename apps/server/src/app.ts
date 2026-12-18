@@ -27,6 +27,7 @@ import {
 } from './modules/documents/documents.routes.js';
 import { DocumentsService } from './modules/documents/documents.service.js';
 import { createAdminUsersRouter } from './modules/users/admin-users.routes.js';
+import { PreferencesService } from './modules/users/preferences.service.js';
 import { createUsersRouter } from './modules/users/users.routes.js';
 import { UsersService } from './modules/users/users.service.js';
 import { createFilesRouter } from './modules/files/files.routes.js';
@@ -169,7 +170,7 @@ export function createApp({
       registrationEnabled: config.localRegistrationEnabled,
     }),
   );
-  api.use('/users', createUsersRouter(usersService, auth));
+  api.use('/users', createUsersRouter(usersService, auth, new PreferencesService(db)));
   api.use('/admin/users', createAdminUsersRouter(usersService));
   api.use('/admin', createAdminRouter(adminService));
   api.use('/documents/:id/files', createFilesRouter(filesService, config.maxUploadBytes));

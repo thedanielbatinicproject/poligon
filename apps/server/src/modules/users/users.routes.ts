@@ -1,13 +1,22 @@
 import { Router } from 'express';
-import { updateProfileRequestSchema, userDirectoryQuerySchema } from '@poligon/shared';
+import {
+  updatePreferencesRequestSchema,
+  updateProfileRequestSchema,
+  userDirectoryQuerySchema,
+} from '@poligon/shared';
 import { idParam } from '../../http/params.js';
 import { parseBody } from '../../http/validate.js';
 import type { AuthService } from '../auth/auth.service.js';
 import { requireUser } from '../auth/middleware.js';
+import type { PreferencesService } from './preferences.service.js';
 import type { UsersService } from './users.service.js';
 
 /** /api/users — for every logged-in user. */
-export function createUsersRouter(usersService: UsersService, auth: AuthService): Router {
+export function createUsersRouter(
+  usersService: UsersService,
+  auth: AuthService,
+  preferences: PreferencesService,
+): Router {
   const router = Router();
   router.use(requireUser);
 
@@ -20,6 +29,17 @@ export function createUsersRouter(usersService: UsersService, auth: AuthService)
     const user = res.locals.user!;
     await usersService.updateProfile(user.id, parseBody(updateProfileRequestSchema, req.body));
     res.json({ user: await auth.currentUser(user.id, user.authMethod) });
+  });
+
+  /** Remembered UI state: last page, last document, cursor per document. */
+  router.get('/me/preferences', async (_req, res) => {
+    res.json({ preferences: await preferences.get(res.locals.user!.id) });
+  });
+
+  router.patch('/me/preferences', async (req, res) => {
+    const input = parseBody(updatePreferencesRequestSchema, req.body);
+    await preferences.update(res.locals.user!.id, input);
+    res.status(204).end();
   });
 
   router.get('/me/sessions', async (req, res) => {

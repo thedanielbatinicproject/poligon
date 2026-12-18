@@ -42,6 +42,8 @@
   display: flex;
   gap: 4px;
   flex: 1;
+  /* Menu on the right, next to the actions, as in v2. */
+  justify-content: flex-end;
 }
 .nav-link {
   padding: 7px 14px;

@@ -65,7 +65,11 @@ function packagesIn(text: string, data: Data): Set<string> {
   return found;
 }
 
-type Context = { files: () => string[] };
+type Context = {
+  files: () => string[];
+  /** When it returns a handler, `\insertimage` is offered and calls it (v2 had this). */
+  insertImage?: () => (() => void) | undefined;
+};
 
 const LABEL = /\\label\{([^}]+)\}/g;
 const BIBKEY = /@\w+\s*\{\s*([^,\s]+)\s*,/g;
@@ -135,7 +139,25 @@ export function latexCompletionSource(ctx: Context) {
     if (!cache || cache.text !== text) {
       cache = { text, commands: commandCompletions(text, data) };
     }
-    return { from: word.from, options: cache.commands, validFor: /^\\[a-zA-Z@]*$/ };
+    const onInsertImage = ctx.insertImage?.();
+    const options = onInsertImage
+      ? [insertImageCompletion(onInsertImage), ...cache.commands]
+      : cache.commands;
+    return { from: word.from, options, validFor: /^\\[a-zA-Z@]*$/ };
+  };
+}
+
+/** `\insertimage`: removes what was typed and opens the image picker. */
+function insertImageCompletion(open: () => void): Completion {
+  return {
+    label: '\\insertimage',
+    detail: 'slika iz datoteka dokumenta',
+    type: 'function',
+    boost: 99,
+    apply: (view, _completion, from, to) => {
+      view.dispatch({ changes: { from, to, insert: '' } });
+      open();
+    },
   };
 }
 

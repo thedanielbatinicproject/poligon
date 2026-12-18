@@ -16,8 +16,13 @@ export class ApiRequestError extends Error {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
-async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
-  const init: RequestInit = { method, credentials: 'same-origin', headers: {} };
+async function request<T>(
+  method: Method,
+  path: string,
+  body?: unknown,
+  keepalive = false,
+): Promise<T> {
+  const init: RequestInit = { method, credentials: 'same-origin', headers: {}, keepalive };
   if (body instanceof FormData) {
     init.body = body;
   } else if (body !== undefined) {
@@ -51,6 +56,8 @@ export const api = {
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {}),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body ?? {}),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body ?? {}),
+  /** A PATCH that still completes while the tab closes (small bodies only). */
+  patchKeepalive: (path: string, body: unknown) => request<void>('PATCH', path, body, true),
   delete: <T = void>(path: string) => request<T>('DELETE', path),
   upload: <T>(path: string, form: FormData) => request<T>('POST', path, form),
 };

@@ -32,7 +32,7 @@ const SAMPLE = String.raw`\documentclass{article}
 \maketitle
 
 \section{Uvod}
-Ovo je primjer dokumenta. Promijenite tekst i pritisnite \textbf{Kompajliraj} (Ctrl+S).
+Ovo je primjer dokumenta. Promijenite tekst i pritisnite \textbf{Kompajliraj} (Ctrl+E).
 
 \begin{equation}
   e^{i\pi} + 1 = 0

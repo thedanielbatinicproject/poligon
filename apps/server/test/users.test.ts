@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { auditLog, users } from '../src/db/schema.js';
-import { createUser, setupTestApp } from './helpers.js';
+import { createDocumentType, createUser, setupTestApp } from './helpers.js';
 
 const t = setupTestApp();
 
@@ -67,6 +67,70 @@ describe('user directory and profiles', () => {
 
   it('requires login', async () => {
     await t.agent().get('/api/users/directory').expect(401);
+    await t.agent().get('/api/users/me/preferences').expect(401);
+  });
+});
+
+describe('remembered UI state', () => {
+  it('starts empty and remembers the last page, document and cursor', async () => {
+    const { agent } = await createUser(t, 'mentor');
+    const empty = await agent.get('/api/users/me/preferences').expect(200);
+    expect(empty.body.preferences).toEqual({
+      lastRoute: null,
+      lastDocumentId: null,
+      documents: {},
+    });
+
+    const { id: typeId } = await createDocumentType(t);
+    const created = await agent.post('/api/documents').send({ title: 'Rad', typeId }).expect(201);
+    const id = created.body.document.id as number;
+    const state = { anchor: 12, head: 15, scrollTop: 340, panel: 'files' };
+    await agent
+      .patch('/api/users/me/preferences')
+      .send({
+        lastRoute: `/documents/${id}`,
+        lastDocumentId: id,
+        document: { documentId: id, state },
+      })
+      .expect(204);
+
+    const res = await agent.get('/api/users/me/preferences').expect(200);
+    expect(res.body.preferences).toEqual({
+      lastRoute: `/documents/${id}`,
+      lastDocumentId: id,
+      documents: { [id]: state },
+    });
+
+    // A later update keeps what it does not name.
+    await agent.patch('/api/users/me/preferences').send({ lastRoute: '/tasks' }).expect(204);
+    const after = await agent.get('/api/users/me/preferences').expect(200);
+    expect(after.body.preferences).toMatchObject({ lastRoute: '/tasks', lastDocumentId: id });
+    expect(after.body.preferences.documents[id]).toEqual(state);
+  });
+
+  it('refuses routes to other sites and forgets a missing document', async () => {
+    const { agent } = await createUser(t, 'student');
+    for (const lastRoute of ['//evil.example', 'https://evil.example', '/\\evil.example']) {
+      await agent.patch('/api/users/me/preferences').send({ lastRoute }).expect(400);
+    }
+    await agent.patch('/api/users/me/preferences').send({ lastDocumentId: 999999 }).expect(204);
+    const res = await agent.get('/api/users/me/preferences').expect(200);
+    expect(res.body.preferences.lastDocumentId).toBeNull();
+  });
+
+  it('keeps positions for a limited number of documents', async () => {
+    const { agent } = await createUser(t, 'student');
+    const state = { anchor: 0, head: 0, scrollTop: 0 };
+    for (let id = 1; id <= 55; id++) {
+      await agent
+        .patch('/api/users/me/preferences')
+        .send({ document: { documentId: id, state } })
+        .expect(204);
+    }
+    const res = await agent.get('/api/users/me/preferences').expect(200);
+    const ids = Object.keys(res.body.preferences.documents);
+    expect(ids).toHaveLength(50);
+    expect(ids).toContain('55');
   });
 });
 

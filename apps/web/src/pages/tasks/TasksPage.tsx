@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { Page, Task } from '@poligon/shared';
 import { api, qs } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
+import { useStoredState } from '../../lib/preferences';
 import { isOverdue, TaskList } from '../../components/tasks/TaskList';
 import { TaskModal } from '../../components/tasks/TaskModal';
 import { Button } from '../../ui/Button';
@@ -15,9 +16,14 @@ type Scope = 'all' | 'assigned' | 'created';
 
 export default function TasksPage() {
   const { t } = useI18n();
-  const [view, setView] = useState<View>('list');
-  const [scope, setScope] = useState<Scope>('all');
-  const [showClosed, setShowClosed] = useState(false);
+  // Remembered in this browser, like the rest of where the user left off.
+  const [view, setView] = useStoredState<View>('tasks.view', 'list', ['list', 'calendar']);
+  const [scope, setScope] = useStoredState<Scope>('tasks.scope', 'all', [
+    'all',
+    'assigned',
+    'created',
+  ]);
+  const [showClosed, setShowClosed] = useStoredState<boolean>('tasks.showClosed', false);
   const [month, setMonth] = useState(() => {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1);

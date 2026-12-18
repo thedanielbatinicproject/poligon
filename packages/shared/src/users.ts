@@ -100,3 +100,43 @@ export const userSessionSchema = z.object({
   current: z.boolean(),
 });
 export type UserSession = z.infer<typeof userSessionSchema>;
+
+/* ------------------------------------------------------------- preferences */
+
+/** Where someone was in a document: cursor, scroll and the open side panel. */
+export const documentViewStateSchema = z.object({
+  anchor: z.number().int().min(0),
+  head: z.number().int().min(0),
+  scrollTop: z.number().min(0).max(1e8),
+  panel: z.string().max(20).optional(),
+});
+export type DocumentViewState = z.infer<typeof documentViewStateSchema>;
+
+/** At most this many documents keep a remembered position; the oldest are dropped. */
+export const MAX_REMEMBERED_DOCUMENTS = 50;
+
+/** A path on this site (never `//host`), so a stored route cannot lead to another website. */
+export const appRouteSchema = z
+  .string()
+  .max(500)
+  .regex(/^\/(?![/\\])/);
+
+/** UI state kept per user, so a returning tab opens where it was left (as in v2). */
+export const userPreferencesSchema = z.object({
+  lastRoute: appRouteSchema.nullable(),
+  lastDocumentId: z.number().int().nullable(),
+  documents: z.record(z.string(), documentViewStateSchema),
+});
+export type UserPreferences = z.infer<typeof userPreferencesSchema>;
+
+export const updatePreferencesRequestSchema = z
+  .object({
+    lastRoute: appRouteSchema.nullable(),
+    lastDocumentId: z.number().int().positive().nullable(),
+    document: z.object({
+      documentId: z.number().int().positive(),
+      state: documentViewStateSchema,
+    }),
+  })
+  .partial();
+export type UpdatePreferencesRequest = z.infer<typeof updatePreferencesRequestSchema>;

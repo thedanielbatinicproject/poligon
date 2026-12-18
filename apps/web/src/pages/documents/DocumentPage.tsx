@@ -6,6 +6,7 @@ import { api } from '../../lib/api';
 import { formatRelative } from '../../lib/format';
 import { useI18n } from '../../lib/i18n';
 import { useDocumentRoom, useSocketEvent } from '../../lib/realtime';
+import { useDocumentViewState } from '../../lib/preferences';
 import { useSession } from '../../lib/session';
 import { useToast } from '../../lib/toast';
 import { DiagnosticsList } from '../../components/DiagnosticsList';
@@ -14,6 +15,7 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { useCollab, type CollabStatus } from '../../editor/collab';
 import { goToLine, LatexEditor, type EditorHandle } from '../../editor/LatexEditor';
 import { Button } from '../../ui/Button';
+import { Modal } from '../../ui/Modal';
 import { BackIcon, PlayIcon } from '../../ui/icons';
 import { ErrorState, Loading, Spinner } from '../../ui/states';
 import { Tabs } from '../../ui/Tabs';
@@ -23,7 +25,9 @@ import { VersionsPanel } from './VersionsPanel';
 import { DocumentTasksPanel } from '../tasks/DocumentTasksPanel';
 import { can, docKey, useDocumentQuery, usePdf, useRender } from './useDocument';
 
-type Panel = 'pdf' | 'files' | 'versions' | 'tasks' | 'details';
+const PANELS = ['pdf', 'files', 'versions', 'tasks', 'details'] as const;
+type Panel = (typeof PANELS)[number];
+const isPanel = (p: string | undefined): p is Panel => PANELS.includes(p as Panel);
 
 export default function DocumentPage() {
   const { id: rawId } = useParams();
@@ -51,7 +55,18 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
   const toast = useToast();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [panel, setPanel] = useState<Panel>('pdf');
+  const viewState = useDocumentViewState(doc.id);
+  const [panel, setPanelState] = useState<Panel>(() =>
+    isPanel(viewState.initial?.panel) ? viewState.initial.panel : 'pdf',
+  );
+  const setPanel = useCallback(
+    (p: Panel) => {
+      setPanelState(p);
+      viewState.update({ panel: p });
+    },
+    [viewState],
+  );
+  const [pickingImage, setPickingImage] = useState(false);
   const editor = useRef<EditorHandle | null>(null);
   const collab = useCollab(doc.id, user);
   const render = useRender(doc.id);
@@ -106,6 +121,53 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
   const runCompile = useCallback(() => {
     if (canRender && !compile.isPending) compile.mutate();
   }, [canRender, compile]);
+
+  // Changes are saved continuously; Ctrl+S says whether everything has reached the server.
+  const saveNow = useCallback(() => {
+    if (collab.status === 'connected' && collab.synced) {
+      toast.success(t('Sve izmjene su spremljene.', 'All changes are saved.'));
+    } else {
+      toast.show(
+        t(
+          'Nema veze s poslužiteljem – izmjene će se spremiti čim se veza vrati.',
+          'No connection – changes will be saved as soon as it is back.',
+        ),
+        'error',
+      );
+    }
+  }, [collab.status, collab.synced, t, toast]);
+
+  // The same shortcuts when the focus is outside the editor (PDF, panels, buttons).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 's') {
+        e.preventDefault();
+        saveNow();
+      } else if (key === 'e' || key === 'enter') {
+        e.preventDefault();
+        runCompile();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [runCompile, saveNow]);
+
+  const images = useMemo(() => files.data?.filter((f) => f.kind === 'image') ?? [], [files.data]);
+  const insertImage = (name: string) => {
+    setPickingImage(false);
+    const view = editor.current?.view;
+    if (!view) return;
+    const text = `\\includegraphics[width=0.8\\textwidth]{${name}}`;
+    const { from, to } = view.state.selection.main;
+    view.dispatch({
+      changes: { from, to, insert: text },
+      selection: { anchor: from + text.length },
+      scrollIntoView: true,
+    });
+    view.focus();
+  };
 
   const r = render.data;
   const rendering = r?.state === 'queued' || r?.state === 'running';
@@ -165,7 +227,7 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
               variant="primary"
               onClick={runCompile}
               loading={compile.isPending || rendering}
-              title="Ctrl+S"
+              title="Ctrl+E"
             >
               {!(compile.isPending || rendering) && <PlayIcon size={16} />}
               {rendering ? t('Kompajliranje…', 'Compiling…') : t('Kompajliraj', 'Compile')}
@@ -189,7 +251,7 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
               )}
             </div>
           )}
-          {collab.extension && collab.ready ? (
+          {collab.extension && collab.ready && viewState.ready ? (
             <LatexEditor
               key={doc.id}
               label={t('LaTeX izvor', 'LaTeX source')}
@@ -198,7 +260,11 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
               readOnly={readOnly}
               diagnostics={r?.diagnostics}
               files={fileNames}
+              onSave={saveNow}
               onCompile={runCompile}
+              onInsertImage={readOnly ? undefined : () => setPickingImage(true)}
+              initialView={viewState.initial}
+              onViewChange={viewState.update}
               onReady={(h) => (editor.current = h)}
             />
           ) : (
@@ -272,6 +338,34 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
           </div>
         </section>
       </div>
+
+      <Modal
+        open={pickingImage}
+        onClose={() => setPickingImage(false)}
+        title={t('Umetni sliku', 'Insert image')}
+      >
+        {images.length === 0 ? (
+          <p className="muted">
+            {t(
+              'Dokument nema slika. Dodajte ih u ploči Datoteke.',
+              'This document has no images. Add them in the Files panel.',
+            )}
+          </p>
+        ) : (
+          <div className="list">
+            {images.map((f) => (
+              <button
+                key={f.id}
+                className="list-item list-item--button image-pick"
+                onClick={() => insertImage(f.name)}
+              >
+                <img className="file-thumb" src={f.url} alt="" loading="lazy" />
+                <span>{f.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </Modal>
     </main>
   );
 }

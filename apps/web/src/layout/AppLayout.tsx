@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import type { UserRole } from '@poligon/shared';
+import { useRouteMemory } from '../lib/preferences';
 import { useSession } from '../lib/session';
 import { Loading } from '../ui/states';
 import { Footer } from './Footer';
@@ -10,6 +11,7 @@ const ChatWidget = lazy(() => import('../components/chat/ChatWidget'));
 
 export function AppLayout() {
   const { user, loading } = useSession();
+  const restoring = useRouteMemory();
   return (
     <div className="app">
       <a className="skip-link" href="#main">
@@ -17,7 +19,7 @@ export function AppLayout() {
       </a>
       <Header />
       <div id="main" className="app__main">
-        {loading ? (
+        {loading || restoring ? (
           <Loading />
         ) : (
           <Suspense fallback={<Loading />}>

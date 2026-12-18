@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import logo from '../assets/PoligonLogoText.png';
 import logoWhite from '../assets/PoligonLogoTextWhite.png';
@@ -40,8 +40,8 @@ export function HomePage() {
           </li>
           <li>
             {t(
-              'Kompajlirajte (Ctrl+S ili gumb), pregledajte PDF i spremite verziju kad ste zadovoljni.',
-              'Compile (Ctrl+S or the button), check the PDF and save a version when you are happy.',
+              'Kompajlirajte (Ctrl+E ili gumb), pregledajte PDF i spremite verziju kad ste zadovoljni.',
+              'Compile (Ctrl+E or the button), check the PDF and save a version when you are happy.',
             )}
           </li>
         </ol>
@@ -103,6 +103,24 @@ export function HomePage() {
             {t(
               'Slike i .bib datoteke dodaju se u dokument i koriste po imenu.',
               'Images and .bib files are uploaded to the document and used by name.',
+            )}
+          </li>
+          <li>
+            {t(
+              'Naredba \\insertimage otvara popis slika dokumenta i umeće odabranu.',
+              'The \\insertimage command lists the document’s images and inserts the chosen one.',
+            )}
+          </li>
+          <li>
+            {t(
+              'Prečaci: Ctrl+S provjerava jesu li sve izmjene spremljene (spremaju se same), Ctrl+E kompajlira, Tab prihvaća prijedlog.',
+              'Shortcuts: Ctrl+S checks that every change is saved (saving is automatic), Ctrl+E compiles, Tab accepts a suggestion.',
+            )}
+          </li>
+          <li>
+            {t(
+              'Poligon pamti gdje ste stali: zadnju stranicu, otvoreni dokument i položaj kursora.',
+              'Poligon remembers where you left off: the last page, the open document and the cursor position.',
             )}
           </li>
           <li>
@@ -191,8 +209,8 @@ export function HomePage() {
         </div>
       </section>
       <div className="accordion">
-        {sections.map((s) => (
-          <Accordion key={s.id} title={s.title}>
+        {sections.map((s, i) => (
+          <Accordion key={s.id} title={s.title} index={i}>
             {s.body}
           </Accordion>
         ))}
@@ -201,15 +219,37 @@ export function HomePage() {
   );
 }
 
-function Accordion({ title, children }: { title: string; children: ReactNode }) {
+function Accordion({
+  title,
+  index,
+  children,
+}: {
+  title: string;
+  index: number;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
+  const bodyId = useId();
   return (
-    <section className={`card accordion__item${open ? ' is-open' : ''}`}>
-      <button className="accordion__head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+    <section
+      className={`card accordion__item${open ? ' is-open' : ''}`}
+      style={{ '--i': index } as CSSProperties}
+    >
+      <button
+        className="accordion__head"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={() => setOpen((o) => !o)}
+      >
         <span>{title}</span>
         <PlusIcon className="accordion__icon" />
       </button>
-      {open && <div className="accordion__body">{children}</div>}
+      {/* Always rendered so opening and closing can animate; inert while closed. */}
+      <div id={bodyId} className="accordion__panel" inert={!open}>
+        <div className="accordion__inner">
+          <div className="accordion__body">{children}</div>
+        </div>
+      </div>
     </section>
   );
 }

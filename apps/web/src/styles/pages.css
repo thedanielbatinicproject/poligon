@@ -73,6 +73,7 @@ a.list-item {
   background:
     radial-gradient(ellipse at top left, rgba(var(--accent-rgb), 0.18), transparent 55%),
     var(--card-bg);
+  animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 .hero__logo {
   height: 96px;
@@ -89,10 +90,32 @@ a.list-item {
 }
 .accordion {
   display: grid;
-  gap: 10px;
+  gap: 12px;
 }
 .accordion__item {
   padding: 0;
+  overflow: hidden;
+  transition:
+    border-color 0.3s ease,
+    box-shadow 0.3s ease,
+    transform 0.3s ease;
+  /* Cards come in one after another. */
+  animation: rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation-delay: calc(80ms + var(--i, 0) * 45ms);
+}
+.accordion__item:hover {
+  border-color: rgba(var(--accent-rgb), 0.55);
+  box-shadow:
+    var(--shadow),
+    0 6px 18px rgba(var(--accent-rgb), 0.14);
+  transform: translateY(-2px);
+}
+.accordion__item.is-open {
+  border-color: rgba(var(--accent-rgb), 0.75);
+  box-shadow:
+    var(--shadow),
+    0 8px 22px rgba(var(--accent-rgb), 0.18);
+  transform: none;
 }
 .accordion__head {
   width: 100%;
@@ -107,16 +130,63 @@ a.list-item {
   font-size: 1.05rem;
   color: var(--heading-2);
   cursor: pointer;
+  text-align: left;
+  transition: background 0.2s ease;
+}
+.accordion__head:hover {
+  background: rgba(var(--accent-rgb), 0.06);
+}
+.accordion__item.is-open .accordion__head {
+  background: rgba(var(--accent-rgb), 0.09);
 }
 .accordion__icon {
-  transition: transform var(--theme-transition) ease;
+  flex-shrink: 0;
+  transition:
+    transform 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    color 0.3s ease;
   color: var(--primary);
 }
 .accordion__item.is-open .accordion__icon {
-  transform: rotate(45deg);
+  transform: rotate(135deg);
+  color: var(--accent);
+}
+/* Height animates from 0 to the content's own height (grid 0fr → 1fr). */
+.accordion__panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.accordion__item.is-open .accordion__panel {
+  grid-template-rows: 1fr;
+}
+.accordion__inner {
+  overflow: hidden;
+  min-height: 0;
 }
 .accordion__body {
-  padding: 0 20px 16px;
+  padding: 4px 20px 18px;
+  line-height: 1.7;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition:
+    opacity 0.3s ease,
+    transform 0.35s ease;
+}
+.accordion__item.is-open .accordion__body {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0.08s;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* ------------------------------------------------------------------ auth */

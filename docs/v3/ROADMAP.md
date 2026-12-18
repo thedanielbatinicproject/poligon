@@ -11,8 +11,8 @@
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
 | **Faza** | 6: v3 u produkciji; ostaje automatski deploy i čišćenje |
-| **Zadnje napravljeno** | v3 u produkciji na poligon.live: podaci migrirani iz v2 (s LevelDB tekstom), v2 procesi ugašeni, aaPanel stranica je obični proxy na v3 servis |
-| **Sljedeći korak** | Provjera editora uživo; zatim 6.3c (`main` = v3, zadana grana), deploy ključ i `DEPLOY_ENABLED`, pa čišćenje (stari socket subdomen, debug logovi, vanjski portovi). Do tad se deploya ručno s grane `v3` |
+| **Zadnje napravljeno** | Vraćena v2 ponašanja koja su nedostajala: pamćenje stanja (zadnja stranica, dokument, kursor, skrol, ploča), Ctrl+S / Ctrl+E / Tab, `\insertimage`, izbornik desno, animacije početne; LuaLaTeX u sandboxu; alat za vraćanje teksta iz v2 LevelDB-a |
+| **Sljedeći korak** | Deploy grane `v3` na VPS, usporedba teksta s v2 LevelDB-om (`live-text-cli`), provjera LuaLaTeX-a i editora uživo; zatim 6.3c (`main` = v3, zadana grana), deploy ključ i `DEPLOY_ENABLED`, pa čišćenje (stari socket subdomen, debug logovi, vanjski portovi). Do tad se deploya ručno s grane `v3` |
 | **Blokirano na** | Radnje na VPS-u i u GitHub postavkama (popis: „Na VPS-u” niže) |
 
 ---
@@ -261,3 +261,5 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-18 | Faza 6.1 i 6.2: migracija v2 → v3 s datotekama i LevelDB tekstom; provjera na MariaDB-u sa v2 shemom; 190 testova |
 | 2026-12-18 | Faza 6.3–6.5: deploy skripta, SSH ulaz, deploy workflow, systemd, nginx, dokumentacija; `revision` u health checku; shellcheck u CI-ju |
 | 2026-12-18 | Prelazak: v3 servis na VPS-u, migracija v2 podataka (ispravak imena datoteka s krivim kodiranjem), poligon.live prebačen na v3; stari Node projekti uklonjeni iz aaPanela |
+| 2026-12-18 | Tekst iz v2 editora: v2 je pisao u Y.Text `latex`, ne `codemirror`; alat `live-text-cli` uspoređuje i vraća tekst (uz spremanje verzije prije); LuaLaTeX: `openin_any=r` unutar bwrap/docker izolacije jer TeX Live 2024+ primjenjuje `p` i na Lua `io.open` |
+| 2026-12-18 | Vraćena v2 ponašanja: `user_preferences` API (zadnja ruta, zadnji dokument, kursor/skrol/ploča po dokumentu, najviše 50), povratak na zadnju stranicu pri otvaranju `/`, Ctrl+S (provjera spremljenosti), Ctrl+E kompajliranje, Tab prihvaća prijedlog, `\insertimage`, izbornik desno, animacije harmonike i stranica, zapamćeni filtri zadataka; 181 test |
