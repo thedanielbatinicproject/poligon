@@ -151,7 +151,7 @@ export class LocalTexRunner implements TexRunner {
   }
 
   /** Give a LuaLaTeX compile its own copy of the font names database, if it is built yet. */
-  private async copyFontCache(workDir: string): Promise<void> {
+  async copyFontCache(workDir: string): Promise<void> {
     void this.prepareFontCache();
     if (!this.fontCacheReady) return;
     await fs
@@ -167,7 +167,7 @@ export class LocalTexRunner implements TexRunner {
     return `latexmk (${this.config.sandbox})`;
   }
 
-  private bin(name: string): string {
+  bin(name: string): string {
     return this.config.texBinDir ? path.join(this.config.texBinDir, name) : name;
   }
 
@@ -251,7 +251,6 @@ export class LocalTexRunner implements TexRunner {
       sandbox === 'bwrap' || sandbox === 'docker',
     );
     const latexmk = [this.bin('latexmk'), ...latexmkArgs(engine, jobName)];
-    const cpuSeconds = Math.ceil(timeoutMs / 1000) + 5;
 
     if (sandbox === 'docker') {
       const name = `poligon-render-${path.basename(workDir).replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -294,21 +293,32 @@ export class LocalTexRunner implements TexRunner {
       });
     }
 
+    return this.runIsolated(workDir, latexmk, timeoutMs);
+  }
+
+  /**
+   * Run any command the way TeX runs here (bwrap or prlimit, never docker), with the same
+   * environment and limits. Also for measuring each part of a compile.
+   */
+  runIsolated(workDir: string, argv: string[], timeoutMs: number): Promise<TexRunResult> {
+    const { sandbox, memoryBytes } = this.config;
+    if (sandbox === 'docker') throw new Error('runIsolated does not run in docker');
+    const env = texEnvironment(workDir, this.config.texBinDir, sandbox === 'bwrap');
     const limited = [
       'prlimit',
       `--as=${memoryBytes}`,
-      `--cpu=${cpuSeconds}`,
+      `--cpu=${Math.ceil(timeoutMs / 1000) + 5}`,
       `--fsize=${MAX_FILE_BYTES}`,
       '--nofile=512',
       '--core=0',
       '--',
     ];
-    if (sandbox === 'bwrap') {
-      const command = [...limited, 'bwrap', ...this.bwrapArgs(workDir, env), '--', ...latexmk];
-      return runProcess(command[0]!, command.slice(1), { cwd: workDir, env, timeoutMs });
-    }
-
-    const command = sandbox === 'prlimit' ? [...limited, ...latexmk] : latexmk;
+    const command =
+      sandbox === 'bwrap'
+        ? [...limited, 'bwrap', ...this.bwrapArgs(workDir, env), '--', ...argv]
+        : sandbox === 'prlimit'
+          ? [...limited, ...argv]
+          : argv;
     return runProcess(command[0]!, command.slice(1), { cwd: workDir, env, timeoutMs });
   }
 }

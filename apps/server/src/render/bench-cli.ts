@@ -23,9 +23,32 @@ const ENGINES: TexEngine[] = ['pdflatex', 'xelatex', 'lualatex'];
 const REPEATS = 3;
 const HELLO = '\\documentclass{article}\\begin{document}Hello\\end{document}\n';
 
-type Input = { tex: string; files: { name: string; data: Buffer }[] };
-type Run = { ms: number; passes: number; ok: boolean };
+type CpuTimes = { busy: number; steal: number; iowait: number; total: number };
 
+/** Totals from /proc/stat: how busy the machine was, and how much the hypervisor took (steal). */
+async function cpuTimes(): Promise<CpuTimes | null> {
+  const stat = await fs.readFile('/proc/stat', 'utf8').catch(() => null);
+  const f = stat?.split('\n')[0]?.trim().split(/\s+/).slice(1).map(Number);
+  if (!f || f.length < 8) return null;
+  const [user, nice, system, , iowait, irq, softirq, steal] = f as number[];
+  const total = f.slice(0, 8).reduce((a, b) => a + b, 0);
+  return { busy: user! + nice! + system! + irq! + softirq!, steal: steal!, iowait: iowait!, total };
+}
+
+function cpuReport(a: CpuTimes | null, b: CpuTimes | null): string {
+  if (!a || !b) return 'nepoznato';
+  const total = b.total - a.total || 1;
+  const pct = (x: number) => `${Math.round((x / total) * 100)} %`;
+  return `zauzeto ${pct(b.busy - a.busy)}, steal ${pct(b.steal - a.steal)}, čekanje diska ${pct(b.iowait - a.iowait)} (svih ${os.cpus().length} CPU zajedno)`;
+}
+
+type Input = { tex: string; files: { name: string; data: Buffer }[] };
+type Run = { ms: number; passes: number; ok: boolean; reasons: string[] };
+
+const range = (runs: Run[]) => {
+  const ms = runs.map((r) => r.ms);
+  return `${seconds(median(ms))} (${(Math.min(...ms) / 1000).toFixed(1)}–${(Math.max(...ms) / 1000).toFixed(1)})`;
+};
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const load = () =>
@@ -91,6 +114,24 @@ async function main(): Promise<void> {
   );
   console.log('');
 
+  if (config.render.sandbox !== 'docker') {
+    console.log('Dijelovi pokretanja (medijan od 3):');
+    for (const [label, argv] of diagnostics(runner)) {
+      const times: number[] = [];
+      let note = '';
+      for (let i = 0; i < 3; i++) {
+        const r = await isolated(runner, argv);
+        times.push(r.ms);
+        if (r.exitCode !== 0)
+          note = ` (izlaz ${r.exitCode}: ${r.output.trim().split('\n').pop() ?? ''})`;
+      }
+      console.log(`  ${label.padEnd(34)} ${Math.round(median(times))} ms${note}`);
+    }
+    console.log('');
+  }
+
+  const cpuBefore = await cpuTimes();
+  const reasons = new Map<string, Set<string>>();
   const rows: string[][] = [
     ['pogon', 'prazan dok.', 'od nule', 'prolazi', 'ponovno', 'prolazi', 'uspjeh'],
   ];
@@ -112,12 +153,15 @@ async function main(): Promise<void> {
       kept = r.kept;
     }
     const all = [...fresh, ...again];
+    for (const r of again)
+      for (const x of r.reasons)
+        (reasons.get(engine) ?? reasons.set(engine, new Set()).get(engine)!).add(x);
     rows.push([
       engine,
       seconds(hello.run.ms),
-      seconds(median(fresh.map((r) => r.ms))),
+      range(fresh),
       String(median(fresh.map((r) => r.passes))),
-      seconds(median(again.map((r) => r.ms))),
+      range(again),
       String(median(again.map((r) => r.passes))),
       `${all.filter((r) => r.ok).length}/${all.length}`,
     ]);
@@ -126,7 +170,15 @@ async function main(): Promise<void> {
   const widths = rows[0]!.map((_, c) => Math.max(...rows.map((r) => r[c]!.length)));
   for (const r of rows) console.log(r.map((cell, c) => cell.padEnd(widths[c]!)).join('  '));
   console.log('');
-  console.log(`"od nule" i "ponovno" su medijani od ${REPEATS} kompajliranja.`);
+  console.log(`"od nule" i "ponovno": medijan od ${REPEATS} kompajliranja (najbrže–najsporije).`);
+  console.log(`CPU za vrijeme mjerenja: ${cpuReport(cpuBefore, await cpuTimes())}`);
+  console.log(
+    `Memorija: slobodno ${Math.round(os.freemem() / 2 ** 20)} od ${Math.round(os.totalmem() / 2 ** 20)} MB`,
+  );
+  for (const [engine, files] of reasons) {
+    if (files.size)
+      console.log(`Zašto ${engine} ponavlja prolaz: ${[...files].slice(0, 12).join(', ')}`);
+  }
   console.log(`Opterećenje nakon mjerenja: ${load()}`);
 }
 
@@ -150,6 +202,7 @@ async function compile(
       timeoutMs: 180_000,
     });
     const ms = performance.now() - start;
+    const reasons = changedFiles(result.output);
     const passes = (result.output.match(/Run number \d+ of rule '[^']*latex'/g) ?? []).length;
     const ok =
       result.exitCode === 0 &&
@@ -163,7 +216,50 @@ async function compile(
       if (!e.isFile() || inputs.has(e.name) || /\.(pdf|log)$/.test(e.name)) continue;
       next.set(e.name, await fs.readFile(path.join(dir, e.name)));
     }
-    return { run: { ms, passes, ok }, kept: ok ? next : new Map() };
+    return { run: { ms, passes, ok, reasons }, kept: ok ? next : new Map() };
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** Files latexmk names as changed before a rerun of the TeX engine. */
+function changedFiles(output: string): string[] {
+  const lines = output.split('\n');
+  const out: string[] = [];
+  let runs = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^Run number \d+ of rule '[^']*latex'/.test(lines[i]!)) runs++;
+    if (runs >= 1 && lines[i]!.startsWith('Changed files or newly in use/created:')) {
+      for (let j = i + 1; j < lines.length && /^ {2}\S/.test(lines[j]!); j++) {
+        out.push(lines[j]!.trim());
+      }
+    }
+  }
+  return out;
+}
+
+/** What a compile is made of, each step on its own, in the same sandbox. */
+function diagnostics(runner: LocalTexRunner): [string, string[]][] {
+  const hello = 'hello.tex';
+  return [
+    ['sandbox (prazna naredba)', ['true']],
+    ['latexmk -v (Perl)', [runner.bin('latexmk'), '-v']],
+    ['kpsewhich article.cls', [runner.bin('kpsewhich'), 'article.cls']],
+    ['fc-match (fontconfig)', ['fc-match', 'Latin Modern Roman']],
+    ['pdflatex hello, bez latexmk', [runner.bin('pdflatex'), '-interaction=batchmode', hello]],
+    ['xelatex hello, bez latexmk', [runner.bin('xelatex'), '-interaction=batchmode', hello]],
+    ['lualatex hello, bez latexmk', [runner.bin('lualatex'), '-interaction=batchmode', hello]],
+  ];
+}
+
+async function isolated(runner: LocalTexRunner, argv: string[]) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'poligon-bench-'));
+  try {
+    await fs.writeFile(path.join(dir, 'hello.tex'), HELLO);
+    if (argv[0]?.endsWith('lualatex')) await runner.copyFontCache(dir);
+    const start = performance.now();
+    const r = await runner.runIsolated(dir, argv, 120_000);
+    return { ...r, ms: performance.now() - start };
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
