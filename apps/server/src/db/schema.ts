@@ -15,6 +15,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 /* ------------------------------------------------------------------ helpers */
@@ -312,6 +313,45 @@ export const tasks = pgTable(
     index('tasks_created_by_idx').on(t.createdBy),
     index('tasks_document_idx').on(t.documentId),
     check('tasks_due_after_start', sql`${t.dueAt} is null or ${t.dueAt} >= ${t.startsAt}`),
+  ],
+);
+
+export const commentState = pgEnum('comment_state', ['open', 'resolved', 'accepted', 'rejected']);
+
+/**
+ * Comments on the text of a document (or one of its project files). A thread starts with a
+ * comment anchored to a range of the text; replies point at it with `parentId`. Anchors are
+ * Yjs relative positions (base64), so they move with the text as people edit around them. A
+ * comment with `suggestion` proposes replacing the quoted text with it.
+ */
+export const documentComments = pgTable(
+  'document_comments',
+  {
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+    documentId: integer('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    /** Project file the comment is on; null for the main text. */
+    fileId: integer('file_id').references(() => files.id, { onDelete: 'cascade' }),
+    parentId: integer('parent_id').references((): AnyPgColumn => documentComments.id, {
+      onDelete: 'cascade',
+    }),
+    authorId: integer('author_id').references(() => users.id, { onDelete: 'set null' }),
+    body: text('body').notNull(),
+    anchorStart: text('anchor_start'),
+    anchorEnd: text('anchor_end'),
+    /** The text the comment was made on, as it was then. */
+    quote: text('quote'),
+    suggestion: text('suggestion'),
+    state: commentState('state').notNull().default('open'),
+    resolvedBy: integer('resolved_by').references(() => users.id, { onDelete: 'set null' }),
+    resolvedAt: timestamptz('resolved_at'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('document_comments_document_idx').on(t.documentId),
+    index('document_comments_parent_idx').on(t.parentId),
   ],
 );
 

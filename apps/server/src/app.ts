@@ -32,6 +32,8 @@ import { createUsersRouter } from './modules/users/users.routes.js';
 import { UsersService } from './modules/users/users.service.js';
 import { createFilesRouter } from './modules/files/files.routes.js';
 import { FilesService } from './modules/files/files.service.js';
+import { createCommentsRouter } from './modules/comments/comments.routes.js';
+import { CommentsService } from './modules/comments/comments.service.js';
 import { createDocumentTasksRouter, createTasksRouter } from './modules/tasks/tasks.routes.js';
 import { TasksService } from './modules/tasks/tasks.service.js';
 import { AdminContentService } from './modules/admin/admin-content.js';
@@ -75,6 +77,7 @@ export type AppContext = {
   playground: PlaygroundService;
   documents: DocumentsService;
   files: FilesService;
+  comments: CommentsService;
 };
 
 export function createApp({
@@ -115,6 +118,7 @@ export function createApp({
   const events = new EventBus();
   const documentsService = new DocumentsService(db, audit, storage, events);
   const filesService = new FilesService(db, storage, documentsService, audit, events);
+  const commentsService = new CommentsService(db, documentsService, audit, events);
   const versionsService = new VersionsService(db, storage, documentsService, audit);
   const tasksService = new TasksService(db, documentsService, audit);
   const documentTypesService = new DocumentTypesService(db, audit);
@@ -195,6 +199,7 @@ export function createApp({
   api.use('/admin/users', createAdminUsersRouter(usersService));
   api.use('/admin', createAdminRouter(adminService, new AdminContentService(db)));
   api.use('/documents/:id/files', createFilesRouter(filesService, config.maxUploadBytes));
+  api.use('/documents/:id/comments', createCommentsRouter(commentsService));
   api.use('/documents/:id/versions', createVersionsRouter(versionsService, renderService));
   api.use('/documents/:id', createRenderRouter(renderService, limits.render));
   api.use('/documents/:id/tasks', createDocumentTasksRouter(tasksService));
@@ -220,6 +225,7 @@ export function createApp({
     playground: playgroundService,
     documents: documentsService,
     files: filesService,
+    comments: commentsService,
   };
 }
 

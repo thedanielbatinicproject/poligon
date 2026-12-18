@@ -27,13 +27,14 @@ async function main(): Promise<void> {
   const storage = new FileStorage(config.storageDir);
   await storage.init();
 
-  const { app, sessionStore, render, playground, auth, documents, files, events } = createApp({
-    config,
-    logger,
-    db: database.db,
-    mailer: createMailer(config.mail, logger),
-    storage,
-  });
+  const { app, sessionStore, render, playground, auth, documents, files, comments, events } =
+    createApp({
+      config,
+      logger,
+      db: database.db,
+      mailer: createMailer(config.mail, logger),
+      storage,
+    });
   const server = http.createServer(app);
   const realtime = attachRealtime(server, {
     db: database.db,
@@ -41,6 +42,7 @@ async function main(): Promise<void> {
     sessionStore,
     documents,
     files,
+    comments,
     storage,
     events,
     sessionSecret: config.session.secret,

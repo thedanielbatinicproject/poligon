@@ -11,3 +11,4 @@ export * from './roles.js';
 export * from './tasks.js';
 export * from './users.js';
 export * from './document-policy.js';
+export * from './comments.js';

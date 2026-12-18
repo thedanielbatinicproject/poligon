@@ -23,8 +23,15 @@ describe('documentPermissions', () => {
     expect(can('mentor', null).has('edit_content')).toBe(false);
   });
 
-  it('viewers can only view', () => {
-    expect([...can('student', 'viewer')]).toEqual(['view']);
+  it('viewers can only view and comment', () => {
+    expect([...can('student', 'viewer')]).toEqual(['view', 'comment']);
+  });
+
+  it('owners and mentors moderate comments; editors only comment', () => {
+    expect(has(can('mentor', 'owner'), 'comment', 'moderate_comments')).toBe(true);
+    expect(has(can('mentor', 'mentor'), 'comment', 'moderate_comments')).toBe(true);
+    expect(has(can('student', 'editor'), 'comment')).toBe(true);
+    expect(can('student', 'editor').has('moderate_comments')).toBe(false);
   });
 
   it('editors write and submit, but cannot manage, grade, change status or delete', () => {

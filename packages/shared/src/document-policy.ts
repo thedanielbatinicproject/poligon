@@ -29,6 +29,8 @@ const ALL_ACTIONS: readonly DocumentAction[] = [
   'view_audit',
   'share',
   'delete',
+  'comment',
+  'moderate_comments',
 ];
 
 /**
@@ -42,7 +44,11 @@ const ALL_ACTIONS: readonly DocumentAction[] = [
  *   share the PDF by public link
  * - editor (writes, usually the student): edit the text and abstract, submit and withdraw;
  *   the text is read-only once the document is finished or graded
- * - viewer: read only
+ * - viewer: read only, but may comment
+ *
+ * Comments: every member comments and replies; owners and mentors also delete anyone's
+ * comments (moderate_comments). Resolving a thread and accepting a suggested change need the
+ * right to edit the text (or, for resolving, being the one who started the thread).
  *
  * Rendering (compiling the PDF) is open to everyone but viewers, who only read the last PDF.
  *
@@ -64,23 +70,24 @@ export function documentPermissions(
     case 'owner':
       add('view', 'edit_content', 'edit_abstract', 'edit_details', 'manage_members');
       add('change_status', 'create_version', 'render', 'create_task', 'manage_tasks');
-      add('view_audit', 'share', 'delete');
+      add('view_audit', 'share', 'delete', 'comment', 'moderate_comments');
       if (submittable) add('submit');
       if (canGrade) add('grade');
       break;
     case 'mentor':
       add('view', 'edit_content', 'edit_abstract', 'edit_details', 'change_status');
       add('create_version', 'render', 'create_task', 'manage_tasks', 'view_audit', 'share');
+      add('comment', 'moderate_comments');
       if (submittable) add('submit');
       if (canGrade) add('grade');
       break;
     case 'editor':
-      add('view', 'render', 'create_task');
+      add('view', 'render', 'create_task', 'comment');
       if (!LOCKED_FOR_EDITORS.includes(status)) add('edit_content', 'edit_abstract');
       if (submittable) add('submit');
       break;
     case 'viewer':
-      add('view');
+      add('view', 'comment');
       break;
     case null:
       break;

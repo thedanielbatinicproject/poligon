@@ -25,6 +25,12 @@ import {
   rectangularSelection,
 } from '@codemirror/view';
 import type { Diagnostic, DocumentViewState } from '@poligon/shared';
+import {
+  commentsExtension,
+  setCommentRanges,
+  type CommentActions,
+  type CommentRange,
+} from './comments';
 import { latexCompletionSource } from './completions';
 import { poligonHighlight, poligonTheme } from './theme';
 
@@ -51,6 +57,9 @@ type Props = {
   onSave?: () => void;
   /** Ctrl/Cmd+E and Ctrl/Cmd+Enter. */
   onCompile?: () => void;
+  /** Comment highlights in this text, and what to do on a selection or a click on one. */
+  commentRanges?: CommentRange[];
+  commentActions?: CommentActions;
   /** Alt+Enter: show the cursor line in the PDF (SyncTeX). */
   onSyncToPdf?: () => void;
   /** Offer `\insertimage`, which asks for one of the document's images. */
@@ -103,6 +112,8 @@ export function LatexEditor({
   onSave,
   onCompile,
   onSyncToPdf,
+  commentRanges,
+  commentActions,
   onInsertImage,
   initialView,
   onViewChange,
@@ -118,6 +129,7 @@ export function LatexEditor({
     onSave,
     onCompile,
     onSyncToPdf,
+    commentActions,
     onInsertImage,
     onViewChange,
     files,
@@ -129,6 +141,7 @@ export function LatexEditor({
       onSave,
       onCompile,
       onSyncToPdf,
+      commentActions,
       onInsertImage,
       onViewChange,
       files,
@@ -218,6 +231,13 @@ export function LatexEditor({
         EditorState.readOnly.of(readOnly),
         EditorView.editable.of(!readOnly),
       ]),
+      commentsExtension({
+        enabled: () => !!callbacks.current.commentActions?.enabled(),
+        create: (kind, from, to) => callbacks.current.commentActions?.create(kind, from, to),
+        select: (id) => callbacks.current.commentActions?.select(id),
+        labels: () =>
+          callbacks.current.commentActions?.labels() ?? { comment: 'Comment', suggest: 'Suggest' },
+      }),
       EditorView.contentAttributes.of({ 'aria-label': label }),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) callbacks.current.onChange?.(u.state.doc.toString());
@@ -264,6 +284,10 @@ export function LatexEditor({
     if (!view) return;
     view.dispatch(setDiagnostics(view.state, toCmDiagnostics(view.state, diagnostics ?? [], file)));
   }, [diagnostics, collab, file]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: setCommentRanges.of(commentRanges ?? []) });
+  }, [commentRanges, collab]);
 
   return <div className="editor-host" ref={host} />;
 }

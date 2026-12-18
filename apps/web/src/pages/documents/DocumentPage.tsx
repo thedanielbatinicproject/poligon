@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
-import type { CurrentUser, DocumentDetail, PdfBox, SourcePlace, TexEngine } from '@poligon/shared';
+import type {
+  CurrentUser,
+  DocumentComment,
+  DocumentDetail,
+  PdfBox,
+  SourcePlace,
+  TexEngine,
+} from '@poligon/shared';
 import { fileTextName } from '@poligon/shared';
 import { api } from '../../lib/api';
 import { formatRelative } from '../../lib/format';
@@ -22,13 +29,16 @@ import { ErrorState, Loading, Spinner } from '../../ui/states';
 import { Tabs } from '../../ui/Tabs';
 import { DetailsPanel } from './DetailsPanel';
 import { FilesPanel } from './FilesPanel';
+import { CommentsPanel, useComments, type CommentDraft } from './CommentsPanel';
+import { encodeAnchor, resolveRange } from '../../editor/anchors';
+import type { CommentActions, CommentRange } from '../../editor/comments';
 import { FileTree, type OpenFile } from './FileTree';
 import { useProjectFiles } from './useProjectFiles';
 import { VersionsPanel } from './VersionsPanel';
 import { DocumentTasksPanel } from '../tasks/DocumentTasksPanel';
 import { can, docKey, useDocumentQuery, usePdf, useRender } from './useDocument';
 
-const PANELS = ['pdf', 'files', 'versions', 'tasks', 'details'] as const;
+const PANELS = ['pdf', 'comments', 'files', 'versions', 'tasks', 'details'] as const;
 type Panel = (typeof PANELS)[number];
 const isPanel = (p: string | undefined): p is Panel => PANELS.includes(p as Panel);
 
@@ -88,6 +98,54 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
   const setOpen = useCallback((f: OpenFile) => setOpenKey(String(f)), [setOpenKey]);
   const textName = openFile?.editable ? fileTextName(openFile.id) : MAIN_TEXT;
   const bound = useCollabText(collab, textName);
+
+  // Comments: highlights in the open text, a tooltip on selections, the side panel.
+  const comments = useComments(doc.id);
+  const [draft, setDraft] = useState<CommentDraft | null>(null);
+  const [activeComment, setActiveComment] = useState<number | null>(null);
+  const currentFileId = openFile?.editable ? openFile.id : null;
+  const textOf = useCallback(
+    (fileId: number | null) =>
+      collab.doc?.getText(fileId === null ? MAIN_TEXT : fileTextName(fileId)) ?? null,
+    [collab.doc],
+  );
+  const commentRanges = useMemo<CommentRange[]>(() => {
+    if (!bound) return [];
+    const out: CommentRange[] = [];
+    for (const c of comments.data ?? []) {
+      if (c.parentId !== null || c.state !== 'open' || c.fileId !== currentFileId) continue;
+      const range = resolveRange(bound.text, c.anchorStart, c.anchorEnd);
+      if (range)
+        out.push({ id: c.id, ...range, suggestion: c.suggestion, active: c.id === activeComment });
+    }
+    return out;
+  }, [bound, comments.data, currentFileId, activeComment]);
+  // Threads whose text was deleted meanwhile (their anchors collapse to one point).
+  const detached = useMemo(() => {
+    const out = new Set<number>();
+    for (const c of comments.data ?? []) {
+      if (c.parentId !== null || !c.quote || c.state === 'accepted' || c.state === 'rejected')
+        continue;
+      const text = textOf(c.fileId);
+      const range = text ? resolveRange(text, c.anchorStart, c.anchorEnd) : null;
+      if (!range || range.from === range.to) out.add(c.id);
+    }
+    return out;
+  }, [comments.data, textOf]);
+  const pendingComment = useRef<DocumentComment | null>(null);
+  const selectCommentIn = useCallback(
+    (view: EditorHandle['view'], c: DocumentComment) => {
+      const text = textOf(c.fileId);
+      const range = text ? resolveRange(text, c.anchorStart, c.anchorEnd) : null;
+      if (!range) return;
+      view.dispatch({
+        selection: { anchor: range.from, head: range.to },
+        scrollIntoView: true,
+      });
+      view.focus();
+    },
+    [textOf],
+  );
   const pendingLine = useRef<{ line: number; select: boolean } | null>(null);
   const projectText = useCallback(() => {
     if (!collab.doc) return '';
@@ -109,6 +167,19 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
       }
     },
     [files.data, open, setOpenKey],
+  );
+
+  const openComment = useCallback(
+    (c: DocumentComment) => {
+      setActiveComment(c.id);
+      const targetKey = c.fileId === null ? 'main' : String(c.fileId);
+      if (targetKey === String(open) && editor.current) selectCommentIn(editor.current.view, c);
+      else {
+        pendingComment.current = c;
+        setOpenKey(targetKey);
+      }
+    },
+    [open, selectCommentIn, setOpenKey],
   );
 
   // SyncTeX: from the cursor to the PDF, and from a double-click in the PDF to the source.
@@ -252,6 +323,36 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
     view.focus();
   };
 
+  const commentActions: CommentActions = {
+    enabled: () => can(doc, 'comment'),
+    create: (kind, from, to) => {
+      if (!bound) return;
+      setDraft({
+        kind,
+        fileId: currentFileId,
+        quote: bound.text.toString().slice(from, to),
+        anchorStart: encodeAnchor(bound.text, from, 0),
+        anchorEnd: encodeAnchor(bound.text, to, -1),
+      });
+      setActiveComment(null);
+      setPanel('comments');
+    },
+    select: (id) => {
+      setActiveComment(id);
+      setPanel('comments');
+      requestAnimationFrame(() =>
+        document.getElementById(`comment-${id}`)?.scrollIntoView({ block: 'nearest' }),
+      );
+    },
+    labels: () => ({
+      comment: t('Komentiraj', 'Comment'),
+      suggest: t('Predloži izmjenu', 'Suggest change'),
+    }),
+  };
+  const openThreads = (comments.data ?? []).filter(
+    (c) => c.parentId === null && c.state === 'open',
+  ).length;
+
   const r = render.data;
   const rendering = r?.state === 'queued' || r?.state === 'running';
   const readOnly =
@@ -259,6 +360,12 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
 
   const tabs: { key: Panel; label: string }[] = [
     { key: 'pdf', label: 'PDF' },
+    {
+      key: 'comments',
+      label: openThreads
+        ? t(`Komentari (${openThreads})`, `Comments (${openThreads})`)
+        : t('Komentari', 'Comments'),
+    },
     { key: 'files', label: t('Datoteke', 'Files') },
     { key: 'versions', label: t('Verzije', 'Versions') },
     { key: 'tasks', label: t('Zadaci', 'Tasks') },
@@ -393,11 +500,17 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
                   onSave={saveNow}
                   onCompile={runCompile}
                   onSyncToPdf={() => void showInPdf()}
+                  commentRanges={commentRanges}
+                  commentActions={commentActions}
                   onInsertImage={readOnly ? undefined : () => setPickingImage(true)}
                   initialView={openFile ? undefined : viewState.initial}
                   onViewChange={openFile ? undefined : viewState.update}
                   onReady={(h) => {
                     editor.current = h;
+                    if (h && pendingComment.current) {
+                      selectCommentIn(h.view, pendingComment.current);
+                      pendingComment.current = null;
+                    }
                     if (h && pendingLine.current !== null) {
                       goToLine(h.view, pendingLine.current.line, pendingLine.current.select);
                       pendingLine.current = null;
@@ -476,6 +589,18 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
                   downloadName={`${doc.title}.pdf`}
                 />
               ))}
+            {panel === 'comments' && (
+              <CommentsPanel
+                doc={doc}
+                comments={comments.data ?? []}
+                files={files.data ?? []}
+                draft={draft}
+                onDraftDone={() => setDraft(null)}
+                activeId={activeComment}
+                onSelect={openComment}
+                detached={detached}
+              />
+            )}
             {panel === 'files' && <FilesPanel doc={doc} />}
             {panel === 'versions' && <VersionsPanel doc={doc} pdfUpToDate={!!r?.pdfUpToDate} />}
             {panel === 'tasks' && <DocumentTasksPanel doc={doc} />}

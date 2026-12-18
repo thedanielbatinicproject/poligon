@@ -16,6 +16,8 @@ export type AppEvent =
   | { type: 'document.deleted'; documentId: number }
   /** Project files were added, replaced, renamed or deleted. */
   | { type: 'document.files_changed'; documentId: number }
+  /** Comments were added, changed, resolved or deleted. */
+  | { type: 'document.comments_changed'; documentId: number }
   /** The text was replaced outside the live editor (REST save, version restore). */
   | { type: 'document.content_replaced'; documentId: number; latexContent: string };
 

@@ -21,6 +21,7 @@ beforeAll(async () => {
     sessionStore: t.sessionStore,
     documents: t.documents,
     files: t.files,
+    comments: t.comments,
     storage: t.storage,
     events: t.events,
     sessionSecret: t.config.session.secret,
@@ -113,6 +114,84 @@ async function setup() {
 const savedContent = async (id: number) =>
   (await t.pool.query('select latex_content from documents where id = $1', [id])).rows[0]
     .latex_content as string;
+
+describe('accepting suggested changes', () => {
+  const anchor = (text: Y.Text, index: number, assoc = 0) =>
+    Buffer.from(
+      Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text, index, assoc)),
+    ).toString('base64');
+
+  it('replaces the anchored text in the live document, unless it changed meanwhile', async () => {
+    const s = await setup();
+    const a = editor(s.id, s.student.cookie);
+    await a.synced();
+    expect(a.text.toString()).toBe('Početak.');
+    // Suggest "Kraj" for "Početak" (0..7); anchors move with edits before it.
+    const sug = await s.mentor.agent
+      .post(`/api/documents/${s.id}/comments`)
+      .send({
+        body: 'Bolje ovako',
+        anchorStart: anchor(a.text, 0),
+        anchorEnd: anchor(a.text, 7, -1),
+        quote: 'Početak',
+        suggestion: 'Kraj',
+      })
+      .expect(201);
+    a.text.insert(0, 'Uvod: ');
+    await until(async () => (await realtime.yjs.liveText(s.id)) === 'Uvod: Početak.');
+
+    const ok = await s.student.agent
+      .post(`/api/documents/${s.id}/comments/${sug.body.comment.id}/accept`)
+      .expect(200);
+    expect(ok.body.comment).toMatchObject({
+      state: 'accepted',
+      resolvedBy: { id: s.student.user.id },
+    });
+    await until(() => a.text.toString() === 'Uvod: Kraj.');
+    await until(async () => (await savedContent(s.id)) === 'Uvod: Kraj.');
+
+    // Someone edits the quoted text: the suggestion no longer applies by itself.
+    const stale = await s.mentor.agent
+      .post(`/api/documents/${s.id}/comments`)
+      .send({
+        body: '',
+        anchorStart: anchor(a.text, 6),
+        anchorEnd: anchor(a.text, 10, -1),
+        quote: 'Kraj',
+        suggestion: 'Svršetak',
+      })
+      .expect(201);
+    a.text.insert(8, 'XX');
+    await until(async () => (await realtime.yjs.liveText(s.id)) === 'Uvod: KrXXaj.');
+    const res = await s.mentor.agent
+      .post(`/api/documents/${s.id}/comments/${stale.body.comment.id}/accept`)
+      .expect(409);
+    expect(res.body.error.code).toBe('suggestion_stale');
+    expect(a.text.toString()).toBe('Uvod: KrXXaj.');
+    a.destroy();
+  });
+
+  it('works when nobody has the document open', async () => {
+    const s = await setup();
+    const a = editor(s.id, s.student.cookie);
+    await a.synced();
+    const body = {
+      body: '',
+      anchorStart: anchor(a.text, 0),
+      anchorEnd: anchor(a.text, 7, -1),
+      quote: 'Početak',
+      suggestion: 'Start',
+    };
+    a.destroy();
+    await realtime.yjs.settled();
+    const sug = await s.mentor.agent.post(`/api/documents/${s.id}/comments`).send(body);
+    await s.mentor.agent
+      .post(`/api/documents/${s.id}/comments/${sug.body.comment.id}/accept`)
+      .expect(200);
+    await realtime.yjs.settled();
+    expect(await savedContent(s.id)).toBe('Start.');
+  });
+});
 
 describe('project files edited live', () => {
   const fileText = async (id: number) => {

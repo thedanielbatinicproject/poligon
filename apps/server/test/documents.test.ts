@@ -219,7 +219,7 @@ describe('workflow', () => {
       .send({ latexContent: 'x' })
       .expect(403);
     const doc = await s.student.agent.get(`/api/documents/${s.id}`).expect(200);
-    expect(doc.body.document.permissions).toEqual(['view', 'render', 'create_task']);
+    expect(doc.body.document.permissions).toEqual(['view', 'render', 'create_task', 'comment']);
   });
 
   it('only mentors on the document grade it, within 1–100', async () => {

@@ -32,6 +32,10 @@ export const documentActionSchema = z.enum([
   'view_audit',
   'share',
   'delete',
+  /** Comment on the text and reply to comments. */
+  'comment',
+  /** Delete anyone's comments. */
+  'moderate_comments',
 ]);
 export type DocumentAction = z.infer<typeof documentActionSchema>;
 

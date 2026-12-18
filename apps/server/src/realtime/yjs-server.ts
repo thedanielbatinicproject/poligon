@@ -607,6 +607,48 @@ export class YjsServer {
     }
   }
 
+  /**
+   * Replace the text between two Yjs relative positions (an accepted suggestion), but only if it
+   * still reads `expected`; otherwise someone changed it meanwhile and nothing is touched.
+   */
+  async replaceRange(
+    documentId: number,
+    textName: string,
+    anchors: { start: string; end: string },
+    expected: string,
+    replacement: string,
+  ): Promise<'ok' | 'changed'> {
+    if (textName !== YTEXT_NAME && !/^file:\d+$/.test(textName)) return 'changed';
+    const room = await this.room(documentId);
+    room.pendingJoins += 1;
+    try {
+      const text = room.doc.getText(textName);
+      const resolve = (b64: string) => {
+        try {
+          return Y.createAbsolutePositionFromRelativePosition(
+            Y.decodeRelativePosition(Buffer.from(b64, 'base64')),
+            room.doc,
+          );
+        } catch {
+          return null;
+        }
+      };
+      const a = resolve(anchors.start);
+      const b = resolve(anchors.end);
+      if (!a || !b || a.type !== text || b.type !== text || b.index < a.index) return 'changed';
+      if (text.toString().slice(a.index, b.index) !== expected) return 'changed';
+      room.doc.transact(() => {
+        text.delete(a.index, b.index - a.index);
+        text.insert(a.index, replacement);
+      }, 'suggestion');
+      await room.flush();
+      return 'ok';
+    } finally {
+      room.pendingJoins -= 1;
+      await this.closeIfIdle(room);
+    }
+  }
+
   /** For tests: the live text of a file in an open document. */
   async liveFileText(documentId: number, fileId: number): Promise<string | null> {
     const room = this.rooms.get(documentId);

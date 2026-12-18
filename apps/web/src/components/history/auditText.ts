@@ -27,6 +27,9 @@ export function actionLabel(action: string, t: T): string {
     'file.replace': t('Datoteka zamijenjena', 'File replaced'),
     'file.delete': t('Datoteka obrisana', 'File deleted'),
     'file.create': t('Datoteka stvorena', 'File created'),
+    'comment.accept': t('Prijedlog izmjene prihvaćen', 'Suggestion accepted'),
+    'comment.reject': t('Prijedlog izmjene odbijen', 'Suggestion rejected'),
+    'comment.delete': t('Komentar obrisan', 'Comment deleted'),
     'file.rename': t('Datoteka preimenovana', 'File renamed'),
     'task.create': t('Zadatak stvoren', 'Task created'),
     'task.update': t('Zadatak promijenjen', 'Task changed'),
@@ -153,6 +156,10 @@ export function describeMetadata(
   if ('from' in m && 'name' in m && !('to' in m)) {
     out.push(`${String(take('from'))} → ${String(take('name'))}`);
   }
+  if ('quote' in m && 'suggestion' in m) {
+    out.push(`„${String(take('quote'))}” → „${String(take('suggestion'))}”`);
+  }
+  used.add('commentId');
   if ('title' in m) out.push(`„${String(take('title'))}”`);
   if ('name' in m) out.push(`„${String(take('name'))}”`);
   if ('label' in m && m.label) out.push(`„${String(take('label'))}”`);

@@ -11,8 +11,8 @@
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
 | **Faza** | 7: Poligon+ (točke 1–3), uz čišćenje VPS-a |
-| **Zadnje napravljeno** | 7.2 PDF pregled s pdf.js i SyncTeX: dvoklik na PDF otvara izvor, „U PDF” (Alt+Enter) pokazuje redak u PDF-u |
-| **Sljedeći korak** | 7.3 Komentari na tekst i mentorski pregled (prijedlozi izmjena). Čišćenje VPS-a radi korisnik (portovi, logovi, stari Node projekti) |
+| **Zadnje napravljeno** | 7.3 Komentari na tekst i prijedlozi izmjena (mentorski pregled); time su gotove točke 7.1–7.3 |
+| **Sljedeći korak** | Ostatak faze 7 po dogovoru. Čišćenje VPS-a radi korisnik (portovi, logovi, stari Node projekti) |
 | **Blokirano na** | Radnje na VPS-u i u GitHub postavkama (popis: „Na VPS-u” niže) |
 
 ---
@@ -175,7 +175,7 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 ### Faza 7: Poligon+ (u smjeru Overleafa, nakon stabilnog v3)
 - [x] Projekti s više datoteka (stablo datoteka, `\input`/`\include`, slike, `.bib`)
 - [x] PDF pregled s pdf.js + SyncTeX (klik na PDF skoči na izvor i obrnuto)
-- [ ] Komentari na tekst i mentorski review (prijedlozi izmjena, praćenje promjena)
+- [x] Komentari na tekst i mentorski review (prijedlozi izmjena, praćenje promjena)
 - [ ] Povijest verzija s diffom i vraćanjem
 - [ ] Predlošci po fakultetu i vrsti rada (završni, diplomski, seminar)
 - [ ] Provjera pravopisa (hrvatski i engleski), brojač riječi
@@ -281,3 +281,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-18 | Google prijava uključena u produkciji i provjerena |
 | 2026-12-18 | 7.1 Projekti s više datoteka. U editoru lijevo stablo projekta: `main.tex` i sve datoteke po mapama (`poglavlja/uvod.tex`, najviše 3 razine). Nova prazna datoteka, učitavanje u mapu (gumb ili povlačenje na mapu), premještanje povlačenjem među mapama, preimenovanje, brisanje. Tekstualne datoteke (`.tex`, `.bib`, `.sty`, `.cls`, `.bst`, `.txt`, `.csv`) otvaraju se u editoru i uređuju uživo kao glavni tekst (svaka ima svoj undo); slike i PDF-ovi se prikazuju. Uz datoteku se vide točkice onih koji je trenutno uređuju i broj grešaka iz zadnjeg kompajliranja; klik na grešku otvara pravu datoteku i redak. Kompajliranje zadržava mape, pa rade `\input{poglavlja/uvod}`, `\include`, `\includegraphics{slike/graf}` i `\bibliography`. Dovršavanje imena datoteka prema naredbi, a `\ref` i `\cite` vide oznake i `.bib` ključeve iz svih datoteka. Verzije i dalje spremaju samo glavni tekst |
 | 2026-12-18 | 7.2 PDF pregled iznova, s pdf.js umjesto preglednikova ugrađenog: stranice se crtaju kad dođu na ekran, tekst se može označiti i kopirati, povećanje (gumbi, izbornik, Ctrl + kotačić, pamti se), skok na stranicu, preuzimanje. Novi PDF nakon kompajliranja zamjenjuje stari bez skakanja na vrh. SyncTeX: kompajliranje sprema `.synctex.gz` uz PDF (migracija `0006_synctex`), server ga čita vlastitim parserom (provjeren prema alatu `synctex` iz TeX Livea). Dvoklik na tekst u PDF-u otvara pravu datoteku projekta i označi redak; gumb „U PDF” ili Alt+Enter u editoru pokazuje i kratko istakne redak s kursorom u PDF-u. Radi i za datoteke uključene s `\input`/`\include`. Isti preglednik i u Playgroundu |
+| 2026-12-18 | 7.3 Komentari na tekst i mentorski pregled. Označi tekst u editoru → „Komentiraj” ili „Predloži izmjenu”; komentar je vezan uz tekst (Yjs relativne pozicije), pa ostaje na mjestu dok drugi pišu, i radi u svim datotekama projekta. Označeni tekst je istaknut, a prijedlog se u editoru vidi kao precrtano i novo; klik otvara nit. Kartica „Komentari” uz PDF: filter otvoreni/riješeni/svi, odgovori, uređivanje, brisanje, „Riješeno”/„Ponovno otvori”. Prijedlog izmjene prihvaća onaj tko smije uređivati tekst: server ga upisuje u živi dokument (svi ga odmah vide), a odbija ako se tekst u međuvremenu promijenio. Komentirati smiju svi članovi (i čitatelji, i student na završenom dokumentu), vlasnik i mentor brišu tuđe komentare. Prihvaćanje, odbijanje i brisanje tuđeg komentara upisuju se u povijest. Migracija `0007_comments` |
