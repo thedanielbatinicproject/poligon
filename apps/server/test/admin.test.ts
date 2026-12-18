@@ -53,6 +53,17 @@ describe('admin overview', () => {
     expect(docs.body.items.every((e: { action: string }) => e.action.startsWith('document.'))).toBe(
       true,
     );
+    expect(all.body.actions).toContain('document.create');
+    const search = await admin.agent
+      .get(`/api/admin/audit?q=${encodeURIComponent(mentor.user.lastName)}`)
+      .expect(200);
+    expect(search.body.total).toBeGreaterThan(0);
+    const missing = await admin.agent.get('/api/admin/audit?q=nema-takvog-zapisa').expect(200);
+    expect(missing.body.total).toBe(0);
+    const oldest = await admin.agent.get('/api/admin/audit?sort=oldest&pageSize=1').expect(200);
+    const newest = await admin.agent.get('/api/admin/audit?pageSize=1').expect(200);
+    expect(oldest.body.items[0].id).toBeLessThanOrEqual(newest.body.items[0].id);
+    await admin.agent.get('/api/admin/audit?from=yesterday').expect(400);
     const byUser = await admin.agent.get(`/api/admin/audit?userId=${mentor.user.id}`).expect(200);
     expect(
       byUser.body.items.every((e: { user: { id: number } }) => e.user.id === mentor.user.id),

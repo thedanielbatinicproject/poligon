@@ -139,6 +139,9 @@ code {
   align-items: center;
   flex-wrap: wrap;
 }
+.row--end {
+  align-items: flex-end;
+}
 .stack {
   display: flex;
   flex-direction: column;

@@ -40,11 +40,22 @@ export default function LoginPage() {
           {error}
         </div>
       )}
-      {providers?.google && (
+      {providers && (
         <>
-          <a className="btn btn--ghost btn--block google-btn" href="/api/auth/google/login">
-            <GoogleIcon /> {t('Prijava Google računom', 'Sign in with Google')}
-          </a>
+          {providers.google ? (
+            <a className="btn btn--ghost btn--block google-btn" href="/api/auth/google/login">
+              <GoogleIcon /> {t('Prijava Google računom', 'Sign in with Google')}
+            </a>
+          ) : (
+            <button
+              type="button"
+              className="btn btn--ghost btn--block google-btn"
+              disabled
+              title={t('Google prijava još nije uključena', 'Google sign-in is not enabled yet')}
+            >
+              <GoogleIcon /> {t('Prijava Google računom', 'Sign in with Google')}
+            </button>
+          )}
           <div className="divider-text">{t('ili', 'or')}</div>
         </>
       )}

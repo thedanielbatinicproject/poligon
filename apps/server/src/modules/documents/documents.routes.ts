@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import {
   addMemberRequestSchema,
+  auditQuerySchema,
   changeMemberRoleRequestSchema,
   changeStatusRequestSchema,
   createDocumentRequestSchema,
   documentListQuerySchema,
   documentTypeInputSchema,
   gradeRequestSchema,
+  statusHistoryQuerySchema,
   updateContentRequestSchema,
   updateDocumentRequestSchema,
 } from '@poligon/shared';
@@ -89,11 +91,17 @@ export function createDocumentsRouter(docs: DocumentsService): Router {
   });
 
   router.get('/:id/status-history', async (req, res) => {
-    res.json({ items: await docs.statusHistory(user(res), docId(req.params)) });
+    res.json(
+      await docs.statusHistory(
+        user(res),
+        docId(req.params),
+        statusHistoryQuerySchema.parse(req.query),
+      ),
+    );
   });
 
   router.get('/:id/audit-log', async (req, res) => {
-    res.json({ items: await docs.auditLog(user(res), docId(req.params)) });
+    res.json(await docs.auditLog(user(res), docId(req.params), auditQuerySchema.parse(req.query)));
   });
 
   return router;

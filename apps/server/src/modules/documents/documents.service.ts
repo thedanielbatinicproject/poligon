@@ -1,11 +1,13 @@
-import { and, asc, count, desc, eq, ilike, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, ilike, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import {
   assignableMemberRoles,
   createDocumentRequestSchema,
   documentListQuerySchema,
   documentPermissions,
+  statusHistoryQuerySchema,
   submitTransition,
-  type AuditEntry,
+  type AuditPage,
+  type AuditQuery,
   type CreateDocumentRequest,
   type CurrentUser,
   type DocumentAction,
@@ -18,11 +20,11 @@ import {
   type Page,
   type PublicUser,
   type StatusHistoryEntry,
+  type StatusHistoryQuery,
   type UpdateDocumentRequest,
 } from '@poligon/shared';
 import type { Database } from '../../db/client.js';
 import {
-  auditLog,
   documentMembers,
   documentRenders,
   documentStatusHistory,
@@ -37,6 +39,7 @@ import {
 import { HttpError, badRequest, forbidden, notFound } from '../../http/errors.js';
 import type { EventBus } from '../../realtime/events.js';
 import type { FileStorage } from '../../storage/storage.js';
+import { auditPage, documentAuditScope } from '../audit/audit-query.js';
 import type { AuditService } from '../audit/audit.service.js';
 import { publicUserColumns, toPublicUser } from '../users/public-user.js';
 
@@ -570,42 +573,59 @@ export class DocumentsService {
 
   /* ------------------------------------------------------------- history */
 
-  async statusHistory(user: CurrentUser, documentId: number): Promise<StatusHistoryEntry[]> {
+  async statusHistory(
+    user: CurrentUser,
+    documentId: number,
+    rawQuery: StatusHistoryQuery = {},
+  ): Promise<Page<StatusHistoryEntry>> {
     await this.access(user, documentId);
-    const rows = await this.db
-      .select({
-        status: documentStatusHistory.status,
-        changedAt: documentStatusHistory.changedAt,
-        user: publicUserColumns,
-      })
-      .from(documentStatusHistory)
-      .innerJoin(users, eq(users.id, documentStatusHistory.changedBy))
-      .where(eq(documentStatusHistory.documentId, documentId))
-      .orderBy(asc(documentStatusHistory.changedAt), asc(documentStatusHistory.id));
-    return rows.map((r) => ({
-      status: r.status,
-      changedAt: r.changedAt.toISOString(),
-      changedBy: toPublicUser(r.user, user.role),
-    }));
+    const query = statusHistoryQuerySchema.parse(rawQuery);
+    const filters: SQL[] = [eq(documentStatusHistory.documentId, documentId)];
+    if (query.status) filters.push(eq(documentStatusHistory.status, query.status));
+    if (query.userId) filters.push(eq(documentStatusHistory.changedBy, query.userId));
+    if (query.from) filters.push(gte(documentStatusHistory.changedAt, new Date(query.from)));
+    if (query.to) filters.push(lt(documentStatusHistory.changedAt, new Date(query.to)));
+    const where = and(...filters);
+    const order =
+      query.sort === 'oldest'
+        ? [asc(documentStatusHistory.changedAt), asc(documentStatusHistory.id)]
+        : [desc(documentStatusHistory.changedAt), desc(documentStatusHistory.id)];
+    const [rows, totals] = await Promise.all([
+      this.db
+        .select({
+          id: documentStatusHistory.id,
+          status: documentStatusHistory.status,
+          changedAt: documentStatusHistory.changedAt,
+          user: publicUserColumns,
+        })
+        .from(documentStatusHistory)
+        .innerJoin(users, eq(users.id, documentStatusHistory.changedBy))
+        .where(where)
+        .orderBy(...order)
+        .limit(query.pageSize)
+        .offset((query.page - 1) * query.pageSize),
+      this.db.select({ total: count() }).from(documentStatusHistory).where(where),
+    ]);
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        status: r.status,
+        changedAt: r.changedAt.toISOString(),
+        changedBy: toPublicUser(r.user, user.role),
+      })),
+      total: totals[0]?.total ?? 0,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
-  async auditLog(user: CurrentUser, documentId: number): Promise<AuditEntry[]> {
+  /** The document's audit log, with the entries of its tasks, files and versions. */
+  async auditLog(
+    user: CurrentUser,
+    documentId: number,
+    query: AuditQuery = {},
+  ): Promise<AuditPage> {
     await this.access(user, documentId, 'view_audit');
-    const rows = await this.db
-      .select({ entry: auditLog, user: publicUserColumns })
-      .from(auditLog)
-      .leftJoin(users, eq(users.id, auditLog.userId))
-      .where(and(eq(auditLog.entityType, 'document'), eq(auditLog.entityId, documentId)))
-      .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
-      .limit(500);
-    return rows.map((r) => ({
-      id: r.entry.id,
-      action: r.entry.action,
-      entityType: r.entry.entityType,
-      entityId: r.entry.entityId,
-      metadata: (r.entry.metadata as Record<string, unknown> | null) ?? null,
-      createdAt: r.entry.createdAt.toISOString(),
-      user: r.user?.id ? toPublicUser(r.user, user.role) : null,
-    }));
+    return auditPage(this.db, user, query, documentAuditScope(documentId));
   }
 }

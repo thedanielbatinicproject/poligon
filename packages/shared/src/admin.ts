@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { paginationQuerySchema } from './common.js';
-import { documentStatusSchema } from './documents.js';
+import { auditQuerySchema, documentStatusSchema, type AuditQuery } from './documents.js';
 import { userRoleSchema } from './roles.js';
 import { publicUserSchema } from './users.js';
 
@@ -47,15 +46,8 @@ export const systemStatusSchema = z.object({
 });
 export type SystemStatus = z.infer<typeof systemStatusSchema>;
 
-export const adminAuditQuerySchema = paginationQuerySchema.extend({
-  userId: z.coerce.number().int().positive().optional(),
-  entityType: z.string().trim().max(50).optional(),
-  entityId: z.coerce.number().int().positive().optional(),
-  /** Matches the action exactly or as a prefix ("document." matches "document.create"). */
-  action: z.string().trim().max(100).optional(),
-  pageSize: z.coerce.number().int().min(1).max(200).default(50),
-});
-export type AdminAuditQuery = z.input<typeof adminAuditQuerySchema>;
+export const adminAuditQuerySchema = auditQuerySchema;
+export type AdminAuditQuery = AuditQuery;
 
 export const adminSessionSchema = z.object({
   id: z.string(),

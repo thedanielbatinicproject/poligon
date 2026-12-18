@@ -59,10 +59,26 @@ a.list-item {
 }
 .pager {
   display: flex;
-  justify-content: center;
+  justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
   margin-top: 16px;
+}
+.pager__pages {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.pager__size {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.select--sm {
+  padding: 4px 8px;
+  font-size: 0.85rem;
 }
 
 /* ------------------------------------------------------------------ home */
@@ -193,9 +209,11 @@ a.list-item {
 .auth-page {
   display: flex;
   justify-content: center;
+  align-items: center;
 }
 .auth-card {
-  width: min(440px, 100%);
+  width: min(400px, 100%);
+  height: fit-content;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -866,4 +884,96 @@ tr.is-disabled td {
   display: flex;
   justify-content: center;
   padding: 0 0 4px;
+}
+
+/* --------------------------------------------------- history (audit, status) */
+.history-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  align-items: flex-end;
+}
+.history-filters__search {
+  flex: 1 1 100%;
+}
+.history-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 140px;
+  flex: 0 1 180px;
+}
+.history-filter > span {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.history-filter--user {
+  flex: 1 1 220px;
+  min-width: 200px;
+}
+.history-filter--narrow {
+  flex: 0 0 90px;
+  min-width: 90px;
+}
+.history-table td {
+  vertical-align: top;
+}
+.history-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.history-details {
+  min-width: 200px;
+}
+.history-details > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.history-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--divider);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+.history-raw td {
+  background: rgba(var(--accent-rgb), 0.04);
+}
+.history-raw dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 0.85rem;
+}
+.history-raw dt {
+  color: var(--muted);
+}
+.history-raw dd {
+  margin: 0;
+}
+.history-raw pre {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.link-button:hover {
+  color: var(--accent);
+  text-decoration: underline;
 }

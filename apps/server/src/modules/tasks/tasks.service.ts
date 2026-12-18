@@ -295,7 +295,7 @@ export class TasksService {
       action: 'task.create',
       entityType: 'task',
       entityId: created!.id,
-      metadata: { documentId, assignedTo: input.assignedTo },
+      metadata: { documentId, title: input.title, assignedTo: input.assignedTo },
     });
     return this.get(actor, created!.id);
   }

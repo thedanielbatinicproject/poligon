@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { paginationQuerySchema } from './common.js';
+import { paginationQuerySchema, type Page } from './common.js';
 import { languageSchema } from './roles.js';
 import { publicUserSchema } from './users.js';
 
@@ -128,11 +128,32 @@ export const changeMemberRoleRequestSchema = z.object({ role: memberRoleSchema }
 export type ChangeMemberRoleRequest = z.infer<typeof changeMemberRoleRequestSchema>;
 
 export const statusHistoryEntrySchema = z.object({
+  id: z.number().int(),
   status: documentStatusSchema,
   changedBy: publicUserSchema,
   changedAt: z.string(),
 });
 export type StatusHistoryEntry = z.infer<typeof statusHistoryEntrySchema>;
+
+/** A point in time from the client (local midnight of a chosen day, in ISO form). */
+const instantSchema = z.string().datetime({ offset: true });
+const sortSchema = z.enum(['newest', 'oldest']).default('newest');
+
+/** Filters shared by every list of history: who, when, newest or oldest first. */
+const historyQuerySchema = paginationQuerySchema.extend({
+  pageSize: z.coerce.number().int().min(1).max(200).default(25),
+  userId: z.coerce.number().int().positive().optional(),
+  /** Inclusive. */
+  from: instantSchema.optional(),
+  /** Exclusive. */
+  to: instantSchema.optional(),
+  sort: sortSchema,
+});
+
+export const statusHistoryQuerySchema = historyQuerySchema.extend({
+  status: documentStatusSchema.optional(),
+});
+export type StatusHistoryQuery = z.input<typeof statusHistoryQuerySchema>;
 
 export const auditEntrySchema = z.object({
   id: z.number().int(),
@@ -144,6 +165,24 @@ export const auditEntrySchema = z.object({
   createdAt: z.string(),
 });
 export type AuditEntry = z.infer<typeof auditEntrySchema>;
+
+export const auditQuerySchema = historyQuerySchema.extend({
+  pageSize: z.coerce.number().int().min(1).max(200).default(50),
+  entityType: z.string().trim().max(50).optional(),
+  entityId: z.coerce.number().int().positive().optional(),
+  /** Matches the action exactly or as a prefix ("document." matches "document.create"). */
+  action: z.string().trim().max(100).optional(),
+  /** Free text: action, object, details, user name or email. */
+  q: z.string().trim().max(200).optional(),
+});
+export type AuditQuery = z.input<typeof auditQuerySchema>;
+
+/** A page of the audit log, with every action that occurs in it (for the filter). */
+export type AuditPage = Page<AuditEntry> & {
+  actions: string[];
+  /** Names of the users the entries' details mention (userId, assignedTo), by id. */
+  userNames: Record<string, string>;
+};
 
 /* ---------------------------------------------------------------- versions */
 

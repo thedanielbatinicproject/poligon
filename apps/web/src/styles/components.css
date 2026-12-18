@@ -204,6 +204,9 @@
 .modal--wide {
   width: min(900px, calc(100vw - 24px));
 }
+.modal--full {
+  width: min(1400px, calc(100vw - 24px));
+}
 .modal::backdrop {
   background: var(--overlay);
   backdrop-filter: blur(2px);

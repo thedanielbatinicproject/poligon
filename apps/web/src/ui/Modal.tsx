@@ -9,13 +9,15 @@ type Props = {
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** Nearly the whole window, for tables. */
+  full?: boolean;
 };
 
 /**
  * A native <dialog>: the browser handles focus trapping, Esc and the backdrop, and the dialog
  * always sits centred in the viewport (v2 modals were positioned by hand and drifted, #3).
  */
-export function Modal({ open, onClose, title, children, footer, wide }: Props) {
+export function Modal({ open, onClose, title, children, footer, wide, full }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const { t } = useI18n();
 
@@ -29,7 +31,7 @@ export function Modal({ open, onClose, title, children, footer, wide }: Props) {
   return (
     <dialog
       ref={ref}
-      className={`modal${wide ? ' modal--wide' : ''}`}
+      className={`modal${full ? ' modal--full' : wide ? ' modal--wide' : ''}`}
       onCancel={(e) => {
         e.preventDefault();
         onClose();

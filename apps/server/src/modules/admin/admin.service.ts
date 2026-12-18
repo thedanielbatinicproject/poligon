@@ -1,22 +1,19 @@
 import type { Dirent } from 'node:fs';
 import fs from 'node:fs/promises';
-import { and, count, desc, eq, gt, like, or, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, gt, sql } from 'drizzle-orm';
 import {
-  adminAuditQuerySchema,
   documentStatusSchema,
   userRoleSchema,
   type AdminAuditQuery,
   type AdminSession,
   type AdminStats,
-  type AuditEntry,
+  type AuditPage,
   type CurrentUser,
-  type Page,
   type RenderStatus,
   type SystemStatus,
 } from '@poligon/shared';
 import type { Database } from '../../db/client.js';
 import {
-  auditLog,
   documents,
   documentVersions,
   files,
@@ -26,6 +23,7 @@ import {
   users,
 } from '../../db/schema.js';
 import { notFound } from '../../http/errors.js';
+import { auditPage } from '../audit/audit-query.js';
 import type { AuditService } from '../audit/audit.service.js';
 import { publicUserColumns, toPublicUser } from '../users/public-user.js';
 import { sessionHandle } from '../users/users.service.js';
@@ -38,8 +36,6 @@ export type AdminDeps = {
   /** Filled in by the render service (phase 5). */
   renderStatus?: () => RenderStatus | null;
 };
-
-const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 export class AdminService {
   constructor(private readonly deps: AdminDeps) {}
@@ -164,46 +160,8 @@ export class AdminService {
     };
   }
 
-  async audit(viewer: CurrentUser, rawQuery: AdminAuditQuery): Promise<Page<AuditEntry>> {
-    const query = adminAuditQuerySchema.parse(rawQuery);
-    const filters: SQL[] = [];
-    if (query.userId) filters.push(eq(auditLog.userId, query.userId));
-    if (query.entityType) filters.push(eq(auditLog.entityType, query.entityType));
-    if (query.entityId) filters.push(eq(auditLog.entityId, query.entityId));
-    if (query.action) {
-      filters.push(
-        or(
-          eq(auditLog.action, query.action),
-          like(auditLog.action, `${likeEscape(query.action)}%`),
-        )!,
-      );
-    }
-    const where = filters.length ? and(...filters) : undefined;
-    const [rows, totals] = await Promise.all([
-      this.db
-        .select({ entry: auditLog, user: publicUserColumns })
-        .from(auditLog)
-        .leftJoin(users, eq(users.id, auditLog.userId))
-        .where(where)
-        .orderBy(desc(auditLog.id))
-        .limit(query.pageSize)
-        .offset((query.page - 1) * query.pageSize),
-      this.db.select({ total: count() }).from(auditLog).where(where),
-    ]);
-    return {
-      items: rows.map((r) => ({
-        id: r.entry.id,
-        action: r.entry.action,
-        entityType: r.entry.entityType,
-        entityId: r.entry.entityId,
-        metadata: (r.entry.metadata as Record<string, unknown> | null) ?? null,
-        createdAt: r.entry.createdAt.toISOString(),
-        user: r.user?.id ? toPublicUser(r.user, viewer.role) : null,
-      })),
-      total: totals[0]?.total ?? 0,
-      page: query.page,
-      pageSize: query.pageSize,
-    };
+  audit(viewer: CurrentUser, query: AdminAuditQuery): Promise<AuditPage> {
+    return auditPage(this.db, viewer, query);
   }
 
   /** Every signed-in session that has not expired, most recently used first. */

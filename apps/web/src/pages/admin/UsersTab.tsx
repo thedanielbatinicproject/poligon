@@ -14,7 +14,7 @@ import { useConfirm } from '../../ui/confirm';
 import { SelectField, TextField } from '../../ui/Field';
 import { Modal } from '../../ui/Modal';
 import { Loading, QueryView } from '../../ui/states';
-import { Pager } from '../documents/DocumentsPage';
+import { Pager } from '../../ui/Pager';
 
 export function UsersTab() {
   const { t, lang } = useI18n();

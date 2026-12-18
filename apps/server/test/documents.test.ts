@@ -168,7 +168,9 @@ describe('workflow', () => {
       .put(`/api/documents/${s.id}/status`)
       .send({ status: 'under_review' })
       .expect(200);
-    const history = await s.student.agent.get(`/api/documents/${s.id}/status-history`).expect(200);
+    const history = await s.student.agent
+      .get(`/api/documents/${s.id}/status-history?sort=oldest`)
+      .expect(200);
     expect(history.body.items.map((h: { status: string }) => h.status)).toEqual([
       'draft',
       'under_review',
@@ -241,6 +243,82 @@ describe('members', () => {
       .post(`/api/documents/${s.id}/members`)
       .send({ userId: s.student.user.id, role: 'viewer' })
       .expect(409);
+  });
+});
+
+describe('history and audit queries', () => {
+  it('status history pages, filters by status and user, newest first', async () => {
+    const s = await scenario();
+    for (const status of ['under_review', 'draft', 'under_review'] as const) {
+      await s.coMentor.agent.put(`/api/documents/${s.id}/status`).send({ status }).expect(200);
+    }
+    const page = await s.student.agent
+      .get(`/api/documents/${s.id}/status-history?pageSize=2`)
+      .expect(200);
+    expect(page.body.total).toBe(4);
+    expect(page.body.items.map((h: { status: string }) => h.status)).toEqual([
+      'under_review',
+      'draft',
+    ]);
+    const reviews = await s.student.agent
+      .get(`/api/documents/${s.id}/status-history?status=under_review`)
+      .expect(200);
+    expect(reviews.body.total).toBe(2);
+    const byOwner = await s.student.agent
+      .get(`/api/documents/${s.id}/status-history?userId=${s.owner.user.id}`)
+      .expect(200);
+    expect(byOwner.body.items.map((h: { status: string }) => h.status)).toEqual(['draft']);
+    const future = new Date(Date.now() + 86_400_000).toISOString();
+    const none = await s.student.agent
+      .get(`/api/documents/${s.id}/status-history?from=${encodeURIComponent(future)}`)
+      .expect(200);
+    expect(none.body.total).toBe(0);
+  });
+
+  it("the document's audit log includes its tasks, searches and pages", async () => {
+    const s = await scenario();
+    await s.owner.agent
+      .post(`/api/documents/${s.id}/tasks`)
+      .send({ title: 'Poglavlje 2' })
+      .expect(201);
+    const all = await s.coMentor.agent.get(`/api/documents/${s.id}/audit-log`).expect(200);
+    const actions = all.body.items.map((e: { action: string }) => e.action);
+    expect(actions).toContain('task.create');
+    expect(actions).toContain('document.member_add');
+    expect(all.body.actions).toEqual(expect.arrayContaining(['task.create', 'document.create']));
+
+    const tasksOnly = await s.coMentor.agent
+      .get(`/api/documents/${s.id}/audit-log?action=task.`)
+      .expect(200);
+    expect(
+      tasksOnly.body.items.every((e: { action: string }) => e.action.startsWith('task.')),
+    ).toBe(true);
+    const search = await s.coMentor.agent
+      .get(`/api/documents/${s.id}/audit-log?q=${encodeURIComponent('poglavlje')}`)
+      .expect(200);
+    expect(search.body.items.map((e: { action: string }) => e.action)).toEqual(['task.create']);
+
+    const first = await s.coMentor.agent
+      .get(`/api/documents/${s.id}/audit-log?pageSize=1&sort=oldest`)
+      .expect(200);
+    expect(first.body.items).toHaveLength(1);
+    expect(first.body.items[0].action).toBe('document.create');
+    expect(first.body.total).toBe(all.body.total);
+  });
+
+  it('another document never shows up in the log', async () => {
+    const a = await scenario();
+    const b = await scenario();
+    const log = await a.admin.agent
+      .get(`/api/documents/${a.id}/audit-log?pageSize=200`)
+      .expect(200);
+    expect(
+      log.body.items.every(
+        (e: { entityType: string; entityId: number; metadata: { documentId?: number } | null }) =>
+          (e.entityType === 'document' && e.entityId === a.id) || e.metadata?.documentId === a.id,
+      ),
+    ).toBe(true);
+    expect(b.id).not.toBe(a.id);
   });
 });
 

@@ -1,30 +1,29 @@
 import { useState, type FormEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import type {
-  AuditEntry,
   DocumentDetail,
   DocumentMember,
   DocumentStatus,
   Language,
   MemberRole,
   PublicUser,
-  StatusHistoryEntry,
 } from '@poligon/shared';
 import { assignableMemberRoles, documentStatusSchema, submitTransition } from '@poligon/shared';
 import { api } from '../../lib/api';
-import { formatDateTime } from '../../lib/format';
 import { useI18n } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
 import { useToast } from '../../lib/toast';
+import { AuditLog } from '../../components/history/AuditLog';
+import { StatusHistory } from '../../components/history/StatusHistory';
 import { StatusBadge, useLabels } from '../../components/StatusBadge';
 import { UserPicker } from '../../components/UserPicker';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { useConfirm } from '../../ui/confirm';
+import { Modal } from '../../ui/Modal';
 import { SelectField, TextAreaField, TextField } from '../../ui/Field';
 import { TrashIcon } from '../../ui/icons';
-import { QueryView } from '../../ui/states';
 import { useDocumentTypes } from './DocumentsPage';
 import { can, docKey } from './useDocument';
 
@@ -36,7 +35,6 @@ export function DetailsPanel({ doc }: { doc: DocumentDetail }) {
       <Workflow key={doc.grade ?? 'none'} doc={doc} />
       <Members doc={doc} />
       <History doc={doc} />
-      {can(doc, 'view_audit') && <Audit doc={doc} />}
       {can(doc, 'delete') && <DeleteDocument doc={doc} />}
     </div>
   );
@@ -229,7 +227,7 @@ function Workflow({ doc }: { doc: DocumentDetail }) {
       )}
       {canGrade && (
         <form
-          className="row"
+          className="row row--end"
           onSubmit={(e) => {
             e.preventDefault();
             saveGrade.mutate(grade.trim() === '' ? null : Number(grade));
@@ -243,7 +241,7 @@ function Workflow({ doc }: { doc: DocumentDetail }) {
             value={grade}
             onChange={(e) => setGrade(e.target.value)}
           />
-          <Button type="submit" size="sm" loading={saveGrade.isPending}>
+          <Button type="submit" loading={saveGrade.isPending}>
             {t('Spremi ocjenu', 'Save grade')}
           </Button>
         </form>
@@ -381,66 +379,45 @@ function Members({ doc }: { doc: DocumentDetail }) {
   );
 }
 
+/** Status history and activity log open in a wide window: the side panel is too narrow. */
 function History({ doc }: { doc: DocumentDetail }) {
-  const { t, lang } = useI18n();
-  const history = useQuery({
-    queryKey: ['documents', 'history', doc.id],
-    queryFn: async () =>
-      (await api.get<{ items: StatusHistoryEntry[] }>(`/documents/${doc.id}/status-history`)).items,
-  });
+  const { t } = useI18n();
+  const [open, setOpen] = useState<'status' | 'audit' | null>(null);
   return (
-    <details className="card">
-      <summary>
-        <h3 className="inline">{t('Povijest statusa', 'Status history')}</h3>
-      </summary>
-      <QueryView query={history}>
-        {(items) => (
-          <ul className="timeline">
-            {items.map((h, i) => (
-              <li key={i}>
-                <StatusBadge status={h.status} />{' '}
-                <span className="small">{h.changedBy.displayName}</span>{' '}
-                <span className="muted small">{formatDateTime(h.changedAt, lang)}</span>
-              </li>
-            ))}
-          </ul>
+    <section className="card">
+      <h3>{t('Povijest', 'History')}</h3>
+      <div className="row">
+        <Button size="sm" onClick={() => setOpen('status')}>
+          {t('Povijest statusa', 'Status history')}
+        </Button>
+        {can(doc, 'view_audit') && (
+          <Button size="sm" onClick={() => setOpen('audit')}>
+            {t('Zapis aktivnosti', 'Activity log')}
+          </Button>
         )}
-      </QueryView>
-    </details>
-  );
-}
-
-function Audit({ doc }: { doc: DocumentDetail }) {
-  const { t, lang } = useI18n();
-  const [open, setOpen] = useState(false);
-  const audit = useQuery({
-    queryKey: ['documents', 'audit', doc.id],
-    queryFn: async () =>
-      (await api.get<{ items: AuditEntry[] }>(`/documents/${doc.id}/audit-log`)).items,
-    enabled: open,
-  });
-  return (
-    <details className="card" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary>
-        <h3 className="inline">{t('Zapis aktivnosti', 'Activity log')}</h3>
-      </summary>
-      {open && (
-        <QueryView query={audit}>
-          {(items) => (
-            <ul className="timeline">
-              {items.map((a) => (
-                <li key={a.id}>
-                  <code>{a.action}</code>{' '}
-                  <span className="small">{a.user?.displayName ?? '—'}</span>{' '}
-                  <span className="muted small">{formatDateTime(a.createdAt, lang)}</span>
-                  {a.metadata && <span className="muted small"> {JSON.stringify(a.metadata)}</span>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </QueryView>
-      )}
-    </details>
+      </div>
+      <Modal
+        open={open === 'status'}
+        onClose={() => setOpen(null)}
+        title={`${t('Povijest statusa', 'Status history')}: ${doc.title}`}
+        full
+      >
+        {open === 'status' && <StatusHistory documentId={doc.id} />}
+      </Modal>
+      <Modal
+        open={open === 'audit'}
+        onClose={() => setOpen(null)}
+        title={`${t('Zapis aktivnosti', 'Activity log')}: ${doc.title}`}
+        full
+      >
+        {open === 'audit' && (
+          <AuditLog
+            endpoint={`/documents/${doc.id}/audit-log`}
+            queryKey={['documents', 'audit', doc.id]}
+          />
+        )}
+      </Modal>
+    </section>
   );
 }
 

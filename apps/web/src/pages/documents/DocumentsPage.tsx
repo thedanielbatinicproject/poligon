@@ -16,6 +16,7 @@ import { useSession } from '../../lib/session';
 import { useToast } from '../../lib/toast';
 import { StatusBadge, useLabels } from '../../components/StatusBadge';
 import { Button } from '../../ui/Button';
+import { Pager } from '../../ui/Pager';
 import { SelectField, TextAreaField, TextField } from '../../ui/Field';
 import { PlusIcon, SearchIcon } from '../../ui/icons';
 import { Modal } from '../../ui/Modal';
@@ -194,35 +195,6 @@ export default function DocumentsPage() {
       </QueryView>
       {canCreate && <CreateDocumentModal open={creating} onClose={() => setCreating(false)} />}
     </main>
-  );
-}
-
-export function Pager({
-  page,
-  pageSize,
-  total,
-  onPage,
-}: {
-  page: number;
-  pageSize: number;
-  total: number;
-  onPage: (p: number) => void;
-}) {
-  const { t } = useI18n();
-  const pages = Math.max(1, Math.ceil(total / pageSize));
-  if (pages <= 1) return null;
-  return (
-    <nav className="pager" aria-label={t('Stranice', 'Pages')}>
-      <Button size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>
-        ‹
-      </Button>
-      <span className="muted small">
-        {page} / {pages}
-      </span>
-      <Button size="sm" disabled={page >= pages} onClick={() => onPage(page + 1)}>
-        ›
-      </Button>
-    </nav>
   );
 }
 
