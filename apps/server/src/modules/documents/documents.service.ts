@@ -1,9 +1,11 @@
-import { and, asc, count, desc, eq, gte, ilike, inArray, lt, sql, type SQL } from 'drizzle-orm';
+import { randomBytes } from 'node:crypto';
+import { and, asc, count, desc, eq, gte, ilike, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
 import {
   assignableMemberRoles,
   createDocumentRequestSchema,
   documentListQuerySchema,
   documentPermissions,
+  documentStatusSchema,
   statusHistoryQuerySchema,
   submitTransition,
   type AuditPage,
@@ -12,6 +14,7 @@ import {
   type CurrentUser,
   type DocumentAction,
   type DocumentDetail,
+  type DocumentListPage,
   type DocumentListQuery,
   type DocumentMember,
   type DocumentStatus,
@@ -177,10 +180,11 @@ export class DocumentsService {
       permissions: [...access.permissions],
       mentors: usersWith('mentor'),
       owners: usersWith('owner'),
+      editors: usersWith('editor'),
     };
   }
 
-  async list(user: CurrentUser, rawQuery: DocumentListQuery): Promise<Page<DocumentSummary>> {
+  async list(user: CurrentUser, rawQuery: DocumentListQuery): Promise<DocumentListPage> {
     const query = documentListQuerySchema.parse(rawQuery);
     const all = query.scope === 'all' && user.role === 'admin';
     const myMembership = and(
@@ -191,18 +195,35 @@ export class DocumentsService {
     const filters: SQL[] = [];
     if (!all) filters.push(sql`${documentMembers.userId} is not null`);
     if (query.role) filters.push(eq(documentMembers.role, query.role));
-    if (query.status) filters.push(eq(documents.status, query.status));
     if (query.typeId) filters.push(eq(documents.typeId, query.typeId));
-    if (query.q) filters.push(ilike(documents.title, likePattern(query.q)));
+    if (query.q) {
+      const id = Number(query.q.replace(/^#/, ''));
+      filters.push(
+        or(
+          ilike(documents.title, likePattern(query.q)),
+          ilike(documents.abstract, likePattern(query.q)),
+          ...(Number.isInteger(id) && id > 0 ? [eq(documents.id, id)] : []),
+        )!,
+      );
+    }
+    // Counted before the status filter: how many there are in each status.
+    const counted = filters.length ? and(...filters) : undefined;
+    if (query.status) filters.push(eq(documents.status, query.status));
     const where = filters.length ? and(...filters) : undefined;
+    const order = {
+      updated: [desc(documents.updatedAt), desc(documents.id)],
+      created: [desc(documents.createdAt), desc(documents.id)],
+      title: [asc(documents.title), asc(documents.id)],
+      status: [asc(documents.status), desc(documents.updatedAt)],
+    }[query.sort];
 
-    const [rows, totals] = await Promise.all([
+    const [rows, totals, byStatus] = await Promise.all([
       this.db
         .select({ doc: documents, memberRole: documentMembers.role })
         .from(documents)
         .leftJoin(documentMembers, myMembership)
         .where(where)
-        .orderBy(desc(documents.updatedAt), desc(documents.id))
+        .orderBy(...order)
         .limit(query.pageSize)
         .offset((query.page - 1) * query.pageSize),
       this.db
@@ -210,7 +231,17 @@ export class DocumentsService {
         .from(documents)
         .leftJoin(documentMembers, myMembership)
         .where(where),
+      this.db
+        .select({ status: documents.status, n: count() })
+        .from(documents)
+        .leftJoin(documentMembers, myMembership)
+        .where(counted)
+        .groupBy(documents.status),
     ]);
+    const statusCounts = Object.fromEntries(
+      documentStatusSchema.options.map((s) => [s, 0]),
+    ) as Record<DocumentStatus, number>;
+    for (const r of byStatus) statusCounts[r.status] = r.n;
 
     const ids = rows.map((r) => r.doc.id);
     const [types, members] = await Promise.all([
@@ -226,7 +257,13 @@ export class DocumentsService {
       };
       return this.summary(access, types.get(r.doc.typeId), members.get(r.doc.id) ?? []);
     });
-    return { items, total: totals[0]?.total ?? 0, page: query.page, pageSize: query.pageSize };
+    return {
+      items,
+      total: totals[0]?.total ?? 0,
+      page: query.page,
+      pageSize: query.pageSize,
+      statusCounts,
+    };
   }
 
   async get(user: CurrentUser, documentId: number): Promise<DocumentDetail> {
@@ -384,6 +421,52 @@ export class DocumentsService {
       metadata: { grade },
     });
     return this.get(user, documentId);
+  }
+
+  /** The public link token, if sharing is on. */
+  async shareToken(user: CurrentUser, documentId: number): Promise<string | null> {
+    const { doc } = await this.access(user, documentId, 'share');
+    return doc.shareToken;
+  }
+
+  /**
+   * Turn on the public link to the latest PDF, or replace it: the old link stops working.
+   * The token is random (not derived from the id), so links cannot be guessed.
+   */
+  async enableShare(user: CurrentUser, documentId: number): Promise<string> {
+    const { doc } = await this.access(user, documentId, 'share');
+    const token = randomBytes(18).toString('base64url');
+    await this.db.update(documents).set({ shareToken: token }).where(eq(documents.id, documentId));
+    await this.audit.record({
+      userId: user.id,
+      action: 'document.share',
+      entityType: 'document',
+      entityId: documentId,
+      metadata: { renewed: doc.shareToken !== null },
+    });
+    return token;
+  }
+
+  async disableShare(user: CurrentUser, documentId: number): Promise<void> {
+    const { doc } = await this.access(user, documentId, 'share');
+    if (doc.shareToken === null) return;
+    await this.db.update(documents).set({ shareToken: null }).where(eq(documents.id, documentId));
+    await this.audit.record({
+      userId: user.id,
+      action: 'document.unshare',
+      entityType: 'document',
+      entityId: documentId,
+    });
+  }
+
+  /** The document a public link points to; null for unknown or malformed tokens. */
+  async sharedDocument(token: string): Promise<{ id: number; title: string } | null> {
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return null;
+    const [row] = await this.db
+      .select({ id: documents.id, title: documents.title })
+      .from(documents)
+      .where(eq(documents.shareToken, token));
+    return row ?? null;
   }
 
   async delete(user: CurrentUser, documentId: number): Promise<void> {

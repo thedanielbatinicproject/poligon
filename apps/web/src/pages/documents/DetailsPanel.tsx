@@ -25,6 +25,7 @@ import { Modal } from '../../ui/Modal';
 import { SelectField, TextAreaField, TextField } from '../../ui/Field';
 import { TrashIcon } from '../../ui/icons';
 import { useDocumentTypes } from './DocumentsPage';
+import { SharePanel } from './SharePanel';
 import { can, docKey } from './useDocument';
 
 export function DetailsPanel({ doc }: { doc: DocumentDetail }) {
@@ -34,6 +35,7 @@ export function DetailsPanel({ doc }: { doc: DocumentDetail }) {
       <DetailsForm key={`${doc.title}|${doc.type.id}|${doc.language}|${doc.abstract}`} doc={doc} />
       <Workflow key={doc.grade ?? 'none'} doc={doc} />
       <Members doc={doc} />
+      <SharePanel doc={doc} />
       <History doc={doc} />
       {can(doc, 'delete') && <DeleteDocument doc={doc} />}
     </div>
@@ -59,7 +61,7 @@ function useDocMutation<T>(
   });
 }
 
-function DetailsForm({ doc }: { doc: DocumentDetail }) {
+export function DetailsForm({ doc }: { doc: DocumentDetail }) {
   const { t } = useI18n();
   const types = useDocumentTypes();
   const editDetails = can(doc, 'edit_details');
@@ -154,7 +156,7 @@ function DetailsForm({ doc }: { doc: DocumentDetail }) {
   );
 }
 
-function Workflow({ doc }: { doc: DocumentDetail }) {
+export function Workflow({ doc }: { doc: DocumentDetail }) {
   const { t } = useI18n();
   const labels = useLabels();
   const confirm = useConfirm();
@@ -250,7 +252,7 @@ function Workflow({ doc }: { doc: DocumentDetail }) {
   );
 }
 
-function Members({ doc }: { doc: DocumentDetail }) {
+export function Members({ doc }: { doc: DocumentDetail }) {
   const { t } = useI18n();
   const { user } = useSession();
   const labels = useLabels();
@@ -380,7 +382,7 @@ function Members({ doc }: { doc: DocumentDetail }) {
 }
 
 /** Status history and activity log open in a wide window: the side panel is too narrow. */
-function History({ doc }: { doc: DocumentDetail }) {
+export function History({ doc }: { doc: DocumentDetail }) {
   const { t } = useI18n();
   const [open, setOpen] = useState<'status' | 'audit' | null>(null);
   return (
@@ -421,7 +423,14 @@ function History({ doc }: { doc: DocumentDetail }) {
   );
 }
 
-function DeleteDocument({ doc }: { doc: DocumentDetail }) {
+export function DeleteDocument({
+  doc,
+  onDeleted,
+}: {
+  doc: DocumentDetail;
+  /** Where to go afterwards; the documents list by default. */
+  onDeleted?: () => void;
+}) {
   const { t } = useI18n();
   const confirm = useConfirm();
   const toast = useToast();
@@ -441,7 +450,8 @@ function DeleteDocument({ doc }: { doc: DocumentDetail }) {
     try {
       await api.delete(`/documents/${doc.id}`);
       void queryClient.invalidateQueries({ queryKey: ['documents'] });
-      navigate('/documents', { replace: true });
+      if (onDeleted) onDeleted();
+      else navigate('/documents', { replace: true });
     } catch (err) {
       toast.error(err);
     }

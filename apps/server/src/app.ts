@@ -38,7 +38,7 @@ import { createAdminRouter } from './modules/admin/admin.routes.js';
 import { AdminService } from './modules/admin/admin.service.js';
 import { createPlaygroundRouter } from './modules/playground/playground.routes.js';
 import { PlaygroundService } from './modules/playground/playground.service.js';
-import { createRenderRouter } from './modules/render/render.routes.js';
+import { createRenderRouter, createSharedPdfHandler } from './modules/render/render.routes.js';
 import { RenderService } from './modules/render/render.service.js';
 import { RenderQueue } from './render/render-queue.js';
 import { LocalTexRunner, type TexRunner } from './render/tex-runner.js';
@@ -203,6 +203,7 @@ export function createApp({
   api.use('/document-types', createDocumentTypesRouter(documentTypesService));
   api.use(apiNotFound);
   app.use('/api', api);
+  app.get('/d/:token', createSharedPdfHandler(renderService));
 
   const spa = createSpaRouter(config.webDistDir);
   if (spa) app.use(spa);

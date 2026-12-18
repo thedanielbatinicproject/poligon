@@ -30,6 +30,7 @@ export const documentActionSchema = z.enum([
   'create_task',
   'manage_tasks',
   'view_audit',
+  'share',
   'delete',
 ]);
 export type DocumentAction = z.infer<typeof documentActionSchema>;
@@ -71,6 +72,8 @@ export const documentSummarySchema = z.object({
   permissions: z.array(documentActionSchema),
   mentors: z.array(publicUserSchema),
   owners: z.array(publicUserSchema),
+  /** Usually the students who write the document. */
+  editors: z.array(publicUserSchema),
 });
 export type DocumentSummary = z.infer<typeof documentSummarySchema>;
 
@@ -87,8 +90,14 @@ export const documentListQuerySchema = paginationQuerySchema.extend({
   role: memberRoleSchema.optional(),
   /** Admins only: list every document, not just their own. */
   scope: z.enum(['mine', 'all']).default('mine'),
+  sort: z.enum(['updated', 'created', 'title', 'status']).default('updated'),
 });
 export type DocumentListQuery = z.input<typeof documentListQuerySchema>;
+
+/** A page of documents, with how many match the other filters in each status. */
+export type DocumentListPage = Page<DocumentSummary> & {
+  statusCounts: Record<DocumentStatus, number>;
+};
 
 export const createDocumentRequestSchema = z.object({
   title: z.string().trim().min(1).max(255),

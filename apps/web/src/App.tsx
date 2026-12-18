@@ -1,5 +1,5 @@
 import { lazy } from 'react';
-import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
+import { createBrowserRouter, RouterProvider } from 'react-router';
 import { AppLayout, GuestOnly, RequireUser } from './layout/AppLayout';
 import { HomePage } from './pages/HomePage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -14,6 +14,7 @@ const DocumentPage = lazy(() => import('./pages/documents/DocumentPage'));
 const TasksPage = lazy(() => import('./pages/tasks/TasksPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const AdminPage = lazy(() => import('./pages/admin/AdminPage'));
+const MentorPage = lazy(() => import('./pages/mentor/MentorPage'));
 
 const router = createBrowserRouter([
   {
@@ -39,9 +40,11 @@ const router = createBrowserRouter([
           { path: 'documents/:id', element: <DocumentPage /> },
           { path: 'tasks', element: <TasksPage /> },
           { path: 'profile', element: <ProfilePage /> },
-          // v2 had a separate mentor area; its features now live in the document workspace.
-          { path: 'mentor', element: <Navigate to="/documents" replace /> },
         ],
+      },
+      {
+        element: <RequireUser roles={['mentor', 'admin']} />,
+        children: [{ path: 'mentor', element: <MentorPage /> }],
       },
       {
         element: <RequireUser roles={['admin']} />,

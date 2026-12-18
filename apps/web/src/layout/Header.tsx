@@ -59,6 +59,11 @@ export function Header() {
     { to: '/playground', label: 'Playground', show: true },
     { to: '/documents', label: t('Dokumenti', 'Documents'), show: !!user },
     { to: '/tasks', label: t('Zadaci', 'Tasks'), show: !!user },
+    {
+      to: '/mentor',
+      label: 'Mentor',
+      show: user?.role === 'mentor' || user?.role === 'admin',
+    },
     { to: '/admin', label: 'Admin', show: user?.role === 'admin' },
   ];
 

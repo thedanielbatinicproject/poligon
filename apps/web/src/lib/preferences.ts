@@ -15,7 +15,7 @@ const PREFS_KEY = ['users', 'me', 'preferences'] as const;
 const PATH = '/users/me/preferences';
 
 /** Pages worth returning to; login and email-link pages are not. */
-const REMEMBERED = /^\/(documents|tasks|profile|admin|playground)?(\/|$|\?)/;
+const REMEMBERED = /^\/(documents|tasks|profile|admin|mentor|playground)?(\/|$|\?)/;
 
 export function isRememberedRoute(path: string): boolean {
   return path.startsWith('/') && !path.startsWith('//') && REMEMBERED.test(path);

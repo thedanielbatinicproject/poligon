@@ -408,6 +408,17 @@ export class RenderService {
 
   async openPdf(user: CurrentUser, documentId: number) {
     await this.deps.documents.access(user, documentId);
+    return this.openLatestPdf(documentId);
+  }
+
+  /** The PDF behind a public share link, for anyone who has the link. */
+  async openSharedPdf(token: string) {
+    const doc = await this.deps.documents.sharedDocument(token);
+    if (!doc) throw notFound('Link nije valjan ili je isključen');
+    return { ...(await this.openLatestPdf(doc.id)), title: doc.title };
+  }
+
+  private async openLatestPdf(documentId: number) {
     const row = await this.row(documentId);
     const key = row?.pdfStorageKey;
     if (!key || !(await this.deps.storage.exists(key))) throw notFound('PDF još nije napravljen');

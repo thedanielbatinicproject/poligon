@@ -15,6 +15,8 @@ export function actionLabel(action: string, t: T): string {
     'document.status': t('Status promijenjen', 'Status changed'),
     'document.grade': t('Ocjena', 'Grade'),
     'document.delete': t('Dokument obrisan', 'Document deleted'),
+    'document.share': t('Javni link uključen', 'Public link turned on'),
+    'document.unshare': t('Javni link isključen', 'Public link turned off'),
     'document.version': t('Spremljena verzija', 'Version saved'),
     'document.restore_version': t('Vraćena verzija', 'Version restored'),
     'document.member_add': t('Član dodan', 'Member added'),
@@ -140,6 +142,8 @@ export function describeMetadata(
     const g = take('grade');
     out.push(g === null ? t('ocjena uklonjena', 'grade removed') : t(`ocjena ${g}`, `grade ${g}`));
   }
+  if ('renewed' in m && take('renewed') === true)
+    out.push(t('zamijenjen stari link', 'replaced the old link'));
   if ('fields' in m && Array.isArray(m.fields)) {
     const fields = take('fields') as string[];
     out.push(`${t('promijenjeno', 'changed')}: ${fields.map(field).join(', ')}`);

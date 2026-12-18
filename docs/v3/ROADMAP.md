@@ -11,8 +11,8 @@
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
 | **Faza** | 6: v3 u produkciji; ostaje automatski deploy i čišćenje |
-| **Zadnje napravljeno** | Brže kompajliranje (pomoćne datoteke u memoriji, cache fontova za LuaLaTeX, fontconfig u sandboxu) i alat za mjerenje na serveru (`bench-cli`) |
-| **Sljedeći korak** | Čišćenje: stari socket subdomen, debug logovi, vanjski portovi (5432, 5050, 9191), stari aaPanel Node projekti. Odgođeno: drugi prolaz LuaLaTeX-a na VPS-u |
+| **Zadnje napravljeno** | Vraćena mentorska stranica (`/mentor`) i javni link na PDF (`/d/<token>`); povijest statusa i zapis aktivnosti s pretragom, filterima i stranicama |
+| **Sljedeći korak** | Detaljniji admin panel (više pretraga, filtera i radnji). Zatim čišćenje: stari socket subdomen, debug logovi, vanjski portovi (5432, 5050, 9191), stari aaPanel Node projekti. Odgođeno: drugi prolaz LuaLaTeX-a na VPS-u |
 | **Blokirano na** | Radnje na VPS-u i u GitHub postavkama (popis: „Na VPS-u” niže) |
 
 ---
@@ -274,3 +274,5 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-18 | Mjerenje na VPS-u završeno. Izmjena teksta: pdflatex 2,5 s, XeLaTeX 3,5 s, LuaLaTeX 6,4 s; prvo kompajliranje dokumenta 5–7 s. VPS je 3–4× sporiji od razvojnog okruženja (bez steala i čekanja diska). Otvoreno: LuaLaTeX na VPS-u i dalje radi drugi prolaz jer `lmroman12-regular` ne ulazi u zajednički cache (pretvorba koju radi servis tamo ne uspijeva, lokalno uspijeva); odgođeno |
 | 2026-12-18 | 6.3c: `main` je prepisan granom v3 (prije: `8e37b09`, stara v2 povijest; čuva se kao grana `v2-main-final`, `scalable-branch` ostaje). Tagove i zadanu granu postavlja vlasnik u GitHubu |
 | 2026-12-18 | Automatski deploy uključen: push na `main` → CI → deploy preko SSH ključa koji smije samo `deploy <commit>` |
+| 2026-12-18 | Povijest statusa i zapis aktivnosti (dokument i admin): pretraga, filteri (radnja, korisnik, vrsta objekta, datumi), redoslijed, stranice i čitljivi detalji. Prijava je mala kartica u sredini, gumb za Google uvijek se vidi (isključen dok Google nije podešen), gumb „Spremi ocjenu” poravnat |
+| 2026-12-18 | Vraćena mentorska stranica `/mentor` (mentori i admini): brojevi po statusu, popis s pretragom (naslov, sažetak, #ID), vrstom, redoslijedom i stranicama; desno cijelo upravljanje odabranim dokumentom (podaci, status i ocjena, članovi, zadaci, verzije, datoteke, povijest, brisanje). Vraćen javni link na zadnji PDF (`/d/<token>`): uključuju ga vlasnik i mentori, može se zamijeniti ili isključiti. Stari v2 linkovi ne rade (token je sad nasumičan, ne izveden iz ID-a). Migracija `0005_share_links` |

@@ -235,3 +235,57 @@ describe('rendering', () => {
     });
   });
 });
+
+describe('public share links', () => {
+  it('owners turn a link on; anyone opens the latest PDF; replacing or turning off kills it', async () => {
+    const s = await setup();
+    const anon = t.agent();
+    expect(
+      (await s.mentor.agent.get(`/api/documents/${s.id}/share`).expect(200)).body.token,
+    ).toBeNull();
+
+    const on = await s.mentor.agent.post(`/api/documents/${s.id}/share`).expect(200);
+    const token = on.body.token as string;
+    expect(token).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    expect((await s.mentor.agent.get(`/api/documents/${s.id}/share`).expect(200)).body.token).toBe(
+      token,
+    );
+
+    // No PDF yet: the link exists but shows the "not available" page.
+    const missing = await anon.get(`/d/${token}`).expect(404);
+    expect(missing.headers['content-type']).toMatch(/html/);
+
+    await s.student.agent.post(`/api/documents/${s.id}/render`).send({}).expect(202);
+    await t.render.idle();
+    const pdf = await anon.get(`/d/${token}`).buffer(true).expect(200);
+    expect(pdf.headers['content-type']).toBe('application/pdf');
+    expect(pdf.headers['content-disposition']).toMatch(/^inline; filename="Rad\.pdf"/);
+    expect(pdf.headers['content-security-policy']).toContain('sandbox');
+    expect(Buffer.from(pdf.body as Buffer).equals(PDF)).toBe(true);
+
+    const renewed = await s.mentor.agent.post(`/api/documents/${s.id}/share`).expect(200);
+    expect(renewed.body.token).not.toBe(token);
+    await anon.get(`/d/${token}`).expect(404);
+    await anon.get(`/d/${renewed.body.token}`).expect(200);
+
+    await s.mentor.agent.delete(`/api/documents/${s.id}/share`).expect(204);
+    await anon.get(`/d/${renewed.body.token}`).expect(404);
+    await anon.get('/d/short').expect(404);
+
+    const audit = await s.mentor.agent
+      .get(`/api/documents/${s.id}/audit-log?action=document.`)
+      .expect(200);
+    expect(audit.body.actions).toEqual(
+      expect.arrayContaining(['document.share', 'document.unshare']),
+    );
+  });
+
+  it('editors and viewers cannot manage the link', async () => {
+    const s = await setup();
+    await s.student.agent.get(`/api/documents/${s.id}/share`).expect(403);
+    await s.student.agent.post(`/api/documents/${s.id}/share`).expect(403);
+    await s.viewer.agent.delete(`/api/documents/${s.id}/share`).expect(403);
+    const outsider = await createUser(t, 'mentor');
+    await outsider.agent.post(`/api/documents/${s.id}/share`).expect(404);
+  });
+});

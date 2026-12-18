@@ -100,6 +100,19 @@ export function createDocumentsRouter(docs: DocumentsService): Router {
     );
   });
 
+  router.get('/:id/share', async (req, res) => {
+    res.json({ token: await docs.shareToken(user(res), docId(req.params)) });
+  });
+
+  router.post('/:id/share', async (req, res) => {
+    res.json({ token: await docs.enableShare(user(res), docId(req.params)) });
+  });
+
+  router.delete('/:id/share', async (req, res) => {
+    await docs.disableShare(user(res), docId(req.params));
+    res.status(204).end();
+  });
+
   router.get('/:id/audit-log', async (req, res) => {
     res.json(await docs.auditLog(user(res), docId(req.params), auditQuerySchema.parse(req.query)));
   });

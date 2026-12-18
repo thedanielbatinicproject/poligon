@@ -106,6 +106,36 @@ describe('visibility', () => {
   });
 });
 
+describe('mentor list', () => {
+  it('counts statuses before the status filter, sorts, finds #id and lists editors', async () => {
+    const s = await scenario();
+    const second = await s.owner.agent
+      .post('/api/documents')
+      .send({ title: 'Aaa seminar', typeId })
+      .expect(201);
+    const secondId = second.body.document.id as number;
+    await s.owner.agent
+      .put(`/api/documents/${secondId}/status`)
+      .send({ status: 'under_review' })
+      .expect(200);
+
+    const filtered = await s.owner.agent.get('/api/documents?status=draft').expect(200);
+    expect(filtered.body.total).toBe(1);
+    expect(filtered.body.statusCounts).toMatchObject({ draft: 1, under_review: 1, graded: 0 });
+
+    const byTitle = await s.owner.agent.get('/api/documents?sort=title').expect(200);
+    expect(byTitle.body.items.map((d: { id: number }) => d.id)).toEqual([secondId, s.id]);
+
+    const byId = await s.owner.agent.get(`/api/documents?q=%23${s.id}`).expect(200);
+    expect(byId.body.items.map((d: { id: number }) => d.id)).toEqual([s.id]);
+    expect(byId.body.items[0].editors.map((u: { id: number }) => u.id)).toEqual([
+      s.student.user.id,
+    ]);
+
+    await s.owner.agent.get('/api/documents?sort=nonsense').expect(400);
+  });
+});
+
 describe('editing', () => {
   it('editors edit content and abstract but not the title', async () => {
     const s = await scenario();

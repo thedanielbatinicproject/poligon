@@ -198,7 +198,16 @@ export default function DocumentsPage() {
   );
 }
 
-function CreateDocumentModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function CreateDocumentModal({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** Instead of opening the new document in the editor. */
+  onCreated?: (id: number) => void;
+}) {
   const { t, lang } = useI18n();
   const toast = useToast();
   const navigate = useNavigate();
@@ -222,7 +231,8 @@ function CreateDocumentModal({ open, onClose }: { open: boolean; onClose: () => 
     onSuccess: ({ document }) => {
       void queryClient.invalidateQueries({ queryKey: ['documents'] });
       onClose();
-      navigate(`/documents/${document.id}`);
+      if (onCreated) onCreated(document.id);
+      else navigate(`/documents/${document.id}`);
     },
     onError: toast.error,
   });

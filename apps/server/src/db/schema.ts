@@ -181,6 +181,8 @@ export const documents = pgTable(
     status: documentStatus('status').notNull().default('draft'),
     language: language('language').notNull().default('hr'),
     grade: smallint('grade'),
+    /** Public link /d/<token> to the latest PDF; null while sharing is off. */
+    shareToken: text('share_token'),
     createdBy: integer('created_by')
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
@@ -189,6 +191,7 @@ export const documents = pgTable(
   },
   (t) => [
     index('documents_created_by_idx').on(t.createdBy),
+    uniqueIndex('documents_share_token_idx').on(t.shareToken),
     check('documents_grade_range', sql`${t.grade} IS NULL OR ${t.grade} BETWEEN 1 AND 100`),
   ],
 );

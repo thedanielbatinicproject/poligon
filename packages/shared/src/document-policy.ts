@@ -27,6 +27,7 @@ const ALL_ACTIONS: readonly DocumentAction[] = [
   'create_task',
   'manage_tasks',
   'view_audit',
+  'share',
   'delete',
 ];
 
@@ -37,7 +38,8 @@ const ALL_ACTIONS: readonly DocumentAction[] = [
  * - admin: everything, on every document
  * - owner (manages the document, usually the mentor who created it): everything on it;
  *   grading only if they are a mentor
- * - mentor (supervises): edit, change status, grade, save official versions, see the audit log
+ * - mentor (supervises): edit, change status, grade, save official versions, see the audit log,
+ *   share the PDF by public link
  * - editor (writes, usually the student): edit the text and abstract, submit and withdraw;
  *   the text is read-only once the document is finished or graded
  * - viewer: read only
@@ -62,13 +64,13 @@ export function documentPermissions(
     case 'owner':
       add('view', 'edit_content', 'edit_abstract', 'edit_details', 'manage_members');
       add('change_status', 'create_version', 'render', 'create_task', 'manage_tasks');
-      add('view_audit', 'delete');
+      add('view_audit', 'share', 'delete');
       if (submittable) add('submit');
       if (canGrade) add('grade');
       break;
     case 'mentor':
       add('view', 'edit_content', 'edit_abstract', 'edit_details', 'change_status');
-      add('create_version', 'render', 'create_task', 'manage_tasks', 'view_audit');
+      add('create_version', 'render', 'create_task', 'manage_tasks', 'view_audit', 'share');
       if (submittable) add('submit');
       if (canGrade) add('grade');
       break;
