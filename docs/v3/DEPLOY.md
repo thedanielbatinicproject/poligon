@@ -1,7 +1,7 @@
 # Poligon v3: postavljanje na VPS i automatski deploy
 
 > Repozitorij je javan. U ovaj dokument ne upisivati IP adrese, lozinke, ključeve ni stvarne putanje
-> s VPS-a. Ovdje se koristi `/srv/poligon` i korisnik `poligon` kao primjer; zamijeni svojim.
+> s VPS-a. Ovdje se koristi `/srv/poligon` i korisnik `poligon-app` kao primjer; zamijeni svojim.
 
 ## Kako radi
 
@@ -41,14 +41,31 @@ Sve što skripta radi zapisuje se u `/srv/poligon/deploy.log`.
 
 ### 1. Korisnik, Node, pnpm
 
+Aplikacija radi pod vlastitim korisnikom **bez** sudo prava i bez `docker` grupe (upad u aplikaciju
+ne smije značiti root na serveru).
+
 ```bash
-sudo useradd --system --create-home --home-dir /srv/poligon --shell /bin/bash poligon
-node --version        # treba 24.x (vidi .nvmrc)
-sudo corepack enable  # daje pnpm iz "packageManager" u package.json
+sudo useradd --system --create-home --home-dir /srv/poligon --shell /bin/bash poligon-app
 ```
 
-Ako je Node instaliran kroz aaPanel, u `poligon.service` u `ExecStart` upiši punu putanju do
-`node` i provjeri da je ista verzija u PATH-u korisnika `poligon` (skripta zove `node` i `pnpm`).
+Node 24 (vidi `.nvmrc`) instalira se samo za tog korisnika, u `/srv/poligon/.node`; sistemski Node
+i ostali servisi ostaju kakvi jesu. `deploy.sh` i `poligon.service` koriste taj Node.
+
+```bash
+sudo -iu poligon-app bash -c '
+set -e
+case "$(uname -m)" in x86_64) A=x64;; aarch64) A=arm64;; *) echo "nepoznata arhitektura"; exit 1;; esac
+U=https://nodejs.org/dist/latest-v24.x
+F=$(curl -fsSL $U/SHASUMS256.txt | grep -oE "node-v24\.[0-9.]+-linux-$A\.tar\.xz" | head -n1)
+cd /tmp && curl -fsSLO "$U/$F"
+curl -fsSL $U/SHASUMS256.txt | grep " $F\$" | sha256sum -c -
+mkdir -p ~/.node && tar -xJf "$F" -C ~/.node --strip-components=1 && rm "$F"
+export PATH="$HOME/.node/bin:$PATH"   # corepack se pokreće s node iz PATH-a
+corepack enable
+echo "export PATH=\$HOME/.node/bin:\$PATH" >> ~/.profile
+~/.node/bin/node --version
+'
+```
 
 ### 2. Baza
 
@@ -72,8 +89,8 @@ Admin → Pregled, odjeljak Sustav, mora pisati „latexmk (bwrap)”.
 ### 4. Konfiguracija
 
 ```bash
-sudo -u poligon mkdir -p /srv/poligon/{bin,releases,shared/storage}
-sudo -u poligon cp apps/server/.env.example /srv/poligon/shared/.env   # iz klona repozitorija
+sudo -u poligon-app mkdir -p /srv/poligon/{bin,releases,shared/storage}
+sudo -u poligon-app cp apps/server/.env.example /srv/poligon/shared/.env   # iz klona repozitorija
 sudo chmod 600 /srv/poligon/shared/.env
 ```
 
@@ -98,22 +115,22 @@ Ako port nije 5000, u `/srv/poligon/deploy.env` dodaj `HEALTH_URL=http://127.0.0
 
 ```bash
 cd /tmp && git clone --depth 1 https://github.com/thedanielbatinicproject/poligon.git poligon-src
-sudo install -o poligon -g poligon -m 755 poligon-src/deploy/deploy.sh poligon-src/deploy/ssh-entry.sh /srv/poligon/bin/
+sudo install -o poligon-app -g poligon-app -m 755 poligon-src/deploy/deploy.sh poligon-src/deploy/ssh-entry.sh /srv/poligon/bin/
 sudo cp poligon-src/deploy/poligon.service /etc/systemd/system/poligon.service   # prilagodi putanje i korisnika
 sudo systemctl daemon-reload
 sudo systemctl enable poligon
 ```
 
-Korisnik `poligon` smije restartati samo taj servis (`sudo visudo -f /etc/sudoers.d/poligon-deploy`):
+Korisnik `poligon-app` smije restartati samo taj servis (`sudo visudo -f /etc/sudoers.d/poligon-deploy`):
 
 ```
-poligon ALL=(root) NOPASSWD: /usr/bin/systemctl restart poligon
+poligon-app ALL=(root) NOPASSWD: /usr/bin/systemctl restart poligon
 ```
 
 Prvi deploy ručno (commit s `main`):
 
 ```bash
-sudo -iu poligon /srv/poligon/bin/deploy.sh <puni sha commita>
+sudo -iu poligon-app /srv/poligon/bin/deploy.sh <puni sha commita>
 ```
 
 ### 6. Deploy ključ za GitHub
@@ -124,7 +141,7 @@ Na svom računalu (ne na serveru):
 ssh-keygen -t ed25519 -N "" -C github-deploy -f poligon-deploy
 ```
 
-Na serveru, u `/srv/poligon/.ssh/authorized_keys` (direktorij `700`, datoteka `600`, vlasnik `poligon`),
+Na serveru, u `/srv/poligon/.ssh/authorized_keys` (direktorij `700`, datoteka `600`, vlasnik `poligon-app`),
 jedan red, sadržaj `poligon-deploy.pub` iza prefiksa:
 
 ```
@@ -139,7 +156,7 @@ U GitHubu, Settings → Environments → `production` (po želji: Deployment bra
 |---|---|
 | `DEPLOY_HOST` | adresa servera |
 | `DEPLOY_PORT` | SSH port (prazno = 22) |
-| `DEPLOY_USER` | `poligon` |
+| `DEPLOY_USER` | `poligon-app` |
 | `DEPLOY_KEY` | cijeli privatni ključ `poligon-deploy` |
 | `DEPLOY_KNOWN_HOSTS` | izlaz `ssh-keyscan -p <port> <adresa>` (provjeri otisak!) |
 
@@ -179,12 +196,12 @@ migracije sheme; nitko se ne smije registrirati prije migracije).
 # 1. zaustaviti v2 (backend i socket server); LevelDB smije otvoriti samo jedan proces
 # 2. backup: mysqldump v2 baze + tar v2 uploads/ i yjs-data/
 # 3. zona v2 MySQL-a: SELECT @@global.time_zone, NOW(), UTC_TIMESTAMP();  (za V2_TIMEZONE)
-cd /srv/poligon/current/apps/server
+cd /srv/poligon/current/apps/server   # kao poligon-app: sudo -iu poligon-app
 export V2_DATABASE_URL='mysql://<korisnik>:<lozinka>@127.0.0.1:3306/<baza>'
 export V2_BACKEND_DIR=<v2 backend direktorij>     # sadrži uploads/
 export V2_YJS_DIR=<v2 socket/yjs-data>
-node --env-file=.env dist/migrate-v2/cli.js --dry-run   # pročitati napomene
-node --env-file=.env dist/migrate-v2/cli.js
+~/.node/bin/node --env-file=.env dist/migrate-v2/cli.js --dry-run   # pročitati napomene
+~/.node/bin/node --env-file=.env dist/migrate-v2/cli.js
 ```
 
 Prenosi se: korisnici s lozinkama, tipovi, dokumenti (tekst iz LevelDB-a ako je noviji), članovi,

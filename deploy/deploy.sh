@@ -41,8 +41,10 @@ flock -n 9 || fail "drugi deploy je u tijeku"
 
 [[ -f "$SHARED/.env" ]] || fail "nema $SHARED/.env"
 
+# Node installed just for this user (see docs/v3/DEPLOY.md) wins over the system one.
+if [[ -x "$POLIGON_HOME/.node/bin/node" ]]; then PATH="$POLIGON_HOME/.node/bin:$PATH"; fi
 if command -v pnpm >/dev/null; then PNPM=(pnpm); else PNPM=(corepack pnpm); fi
-export CI=true NODE_ENV=production
+export CI=true NODE_ENV=production COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 
 current_sha() {
   if [[ -L "$CURRENT" ]]; then basename "$(readlink "$CURRENT")"; fi

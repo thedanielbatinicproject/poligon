@@ -1,5 +1,5 @@
 # systemd unit for the Poligon server. Copy to /etc/systemd/system/poligon.service, replace
-# /srv/poligon and the user with your own, then: systemctl daemon-reload && systemctl enable --now poligon
+# /srv/poligon and the user (poligon-app) with your own, then: systemctl daemon-reload && systemctl enable --now poligon
 [Unit]
 Description=Poligon (API, web app, realtime)
 After=network-online.target postgresql.service
@@ -7,11 +7,12 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=poligon
-Group=poligon
+User=poligon-app
+Group=poligon-app
 # "current" is a symlink; systemd resolves it on every start, so a restart picks up a new release.
 WorkingDirectory=/srv/poligon/current/apps/server
-ExecStart=/usr/bin/env node --env-file=.env dist/index.js
+# Node 24 installed for this user only; the system Node stays as it is.
+ExecStart=/srv/poligon/.node/bin/node --env-file=.env dist/index.js
 Environment=NODE_ENV=production
 Restart=on-failure
 RestartSec=3
