@@ -406,4 +406,6 @@ export const documentRenders = pgTable('document_renders', {
   /** Hash of engine + text + files the stored PDF was built from. */
   pdfSourceHash: text('pdf_source_hash'),
   pdfRenderedAt: timestamptz('pdf_rendered_at'),
+  /** SyncTeX data (.synctex.gz) of the stored PDF: PDF positions ↔ source lines. */
+  synctexStorageKey: text('synctex_storage_key'),
 });

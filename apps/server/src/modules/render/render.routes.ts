@@ -1,5 +1,9 @@
 import { Router, type RequestHandler } from 'express';
-import { renderRequestSchema } from '@poligon/shared';
+import {
+  renderRequestSchema,
+  synctexForwardQuerySchema,
+  synctexInverseQuerySchema,
+} from '@poligon/shared';
 import { idParam } from '../../http/params.js';
 import { parseBody } from '../../http/validate.js';
 import { requireUser } from '../auth/middleware.js';
@@ -24,6 +28,20 @@ export function createRenderRouter(render: RenderService, renderLimit: RequestHa
   router.get('/render/log', async (req, res) => {
     const log = await render.log(res.locals.user!, docId(req.params));
     res.type('text/plain; charset=utf-8').send(log);
+  });
+
+  router.get('/render/synctex/forward', async (req, res) => {
+    const q = parseBody(synctexForwardQuerySchema, req.query);
+    const boxes = await render.syncForward(res.locals.user!, docId(req.params), {
+      file: q.file ?? null,
+      line: q.line,
+    });
+    res.json({ boxes });
+  });
+
+  router.get('/render/synctex/inverse', async (req, res) => {
+    const q = parseBody(synctexInverseQuerySchema, req.query);
+    res.json({ place: await render.syncInverse(res.locals.user!, docId(req.params), q) });
   });
 
   router.get('/pdf', async (req, res) => {

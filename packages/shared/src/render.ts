@@ -30,6 +30,8 @@ export const documentRenderSchema = z.object({
   /** The PDF matches the current text and files. */
   pdfUpToDate: z.boolean(),
   pdfRenderedAt: z.string().nullable(),
+  /** The PDF has SyncTeX data (jumping between PDF and source works). */
+  hasSynctex: z.boolean(),
 });
 export type DocumentRender = z.infer<typeof documentRenderSchema>;
 
@@ -37,3 +39,25 @@ export const renderRequestSchema = z.object({
   engine: texEngineSchema.optional(),
 });
 export type RenderRequest = z.infer<typeof renderRequestSchema>;
+
+/** SyncTeX forward search: where a source line is in the PDF (`file` absent = main text). */
+export const synctexForwardQuerySchema = z.object({
+  file: z.string().max(200).optional(),
+  line: z.coerce.number().int().min(1).max(10_000_000),
+});
+/** SyncTeX inverse search: the source line behind a point (PDF points, top-left origin). */
+export const synctexInverseQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(100_000),
+  x: z.coerce.number().min(-10_000).max(100_000),
+  y: z.coerce.number().min(-10_000).max(100_000),
+});
+export const pdfBoxSchema = z.object({
+  page: z.number().int(),
+  x: z.number(),
+  y: z.number(),
+  width: z.number(),
+  height: z.number(),
+});
+export type PdfBox = z.infer<typeof pdfBoxSchema>;
+export const sourcePlaceSchema = z.object({ file: z.string().nullable(), line: z.number().int() });
+export type SourcePlace = z.infer<typeof sourcePlaceSchema>;

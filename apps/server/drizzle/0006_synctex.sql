@@ -1,0 +1,1 @@
+ALTER TABLE "document_renders" ADD COLUMN "synctex_storage_key" text;

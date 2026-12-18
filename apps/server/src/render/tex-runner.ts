@@ -70,7 +70,7 @@ export function texEnvironment(
 /** latexmk with every rc file ignored (an rc file is Perl code) and shell escape off. */
 export function latexmkArgs(engine: TexEngine, jobName: string): string[] {
   const e = ENGINE_FLAGS[engine];
-  const tex = `${e.binary} -no-shell-escape -interaction=nonstopmode -halt-on-error -file-line-error %O %S`;
+  const tex = `${e.binary} -no-shell-escape -interaction=nonstopmode -halt-on-error -file-line-error -synctex=1 %O %S`;
   return ['-norc', e.mode, `${e.option}=${tex}`, '-interaction=nonstopmode', `${jobName}.tex`];
 }
 

@@ -8,7 +8,9 @@ import type {
   CurrentUser,
   Diagnostic,
   DocumentRender,
+  PdfBox,
   RenderStatus,
+  SourcePlace,
   TexEngine,
 } from '@poligon/shared';
 import type { Database } from '../../db/client.js';
@@ -16,6 +18,7 @@ import { documentRenders, documents, files } from '../../db/schema.js';
 import { HttpError, notFound } from '../../http/errors.js';
 import type { EventBus } from '../../realtime/events.js';
 import { parseTexLog, summarizeFailure } from '../../render/log-parser.js';
+import { SyncTex } from '../../render/synctex.js';
 import type { RenderQueue } from '../../render/render-queue.js';
 import type { TexRunner } from '../../render/tex-runner.js';
 import type { FileStorage } from '../../storage/storage.js';
@@ -36,9 +39,14 @@ const LEFTOVER_DOCUMENTS = 64;
 const LEFTOVER_FILE_BYTES = 4 * 1024 * 1024;
 const LEFTOVER_TOTAL_BYTES = 16 * 1024 * 1024;
 
+/** Parsed SyncTeX data of the most recently used PDFs. */
+const SYNCTEX_CACHE = 16;
+
 type RenderRow = typeof documentRenders.$inferSelect;
 export type CompileOutcome = {
   pdf: Buffer | null;
+  /** The compressed SyncTeX data written next to the PDF, if any. */
+  synctex?: Buffer | null;
   error: string | null;
   diagnostics: Diagnostic[];
   log: string;
@@ -73,6 +81,7 @@ export class RenderService {
   private texAvailable: boolean | null = null;
   private readonly leftovers = new Map<string, Map<string, Buffer>>();
   private lastError: string | null = null;
+  private readonly synctexCache = new Map<string, SyncTex>();
 
   constructor(private readonly deps: RenderDeps) {}
 
@@ -152,6 +161,7 @@ export class RenderService {
       pdfUpToDate:
         row.pdfStorageKey !== null && currentHash !== null && row.pdfSourceHash === currentHash,
       pdfRenderedAt: row.pdfRenderedAt?.toISOString() ?? null,
+      hasSynctex: row.synctexStorageKey !== null,
     };
   }
 
@@ -244,6 +254,9 @@ export class RenderService {
     if (outcome.pdf) {
       const previous = await this.row(documentId);
       const key = await this.deps.storage.save(outcome.pdf, '.pdf');
+      const synctexKey = outcome.synctex
+        ? await this.deps.storage.save(outcome.synctex, '.gz')
+        : null;
       const updated = await this.db
         .update(documentRenders)
         .set({
@@ -253,11 +266,16 @@ export class RenderService {
           pdfStorageKey: key,
           pdfSourceHash: hash,
           pdfRenderedAt: finishedAt,
+          synctexStorageKey: synctexKey,
         })
         .where(eq(documentRenders.documentId, documentId))
         .returning({ id: documentRenders.documentId });
       // Document gone meanwhile → drop the new PDF; otherwise drop the old one.
-      await this.deps.storage.remove(updated.length ? previous?.pdfStorageKey : key);
+      if (updated.length) {
+        await this.deps.storage.remove(previous?.pdfStorageKey, previous?.synctexStorageKey);
+      } else {
+        await this.deps.storage.remove(key, synctexKey);
+      }
       this.lastError = null;
     } else {
       await this.db
@@ -356,7 +374,10 @@ export class RenderService {
           : null;
       if (pdf && pdf.subarray(0, 5).toString('latin1') === '%PDF-') {
         if (leftoversKey) await this.keepLeftovers(leftoversKey, workDir, source);
-        return { pdf, error: null, diagnostics, log };
+        const synctex = await fs
+          .readFile(path.join(workDir, `${JOB_NAME}.synctex.gz`))
+          .catch(() => null);
+        return { pdf, synctex, error: null, diagnostics, log };
       }
       // A failed run can leave a broken .aux that would fail the next one too.
       if (leftoversKey) this.leftovers.delete(leftoversKey);
@@ -386,6 +407,7 @@ export class RenderService {
       `${JOB_NAME}.tex`,
       `${JOB_NAME}.pdf`,
       `${JOB_NAME}.log`,
+      `${JOB_NAME}.synctex.gz`,
     ]);
     const files = new Map<string, Buffer>();
     let total = 0;
@@ -427,6 +449,42 @@ export class RenderService {
     const key = row?.pdfStorageKey;
     if (!key || !(await this.deps.storage.exists(key))) throw notFound('PDF još nije napravljen');
     return { stream: this.deps.storage.stream(key), renderedAt: row.pdfRenderedAt };
+  }
+
+  private async synctex(user: CurrentUser, documentId: number): Promise<SyncTex | null> {
+    await this.deps.documents.access(user, documentId);
+    const key = (await this.row(documentId))?.synctexStorageKey;
+    if (!key) return null;
+    let parsed = this.synctexCache.get(key);
+    if (!parsed) {
+      const data = await this.deps.storage.read(key).catch(() => null);
+      if (!data) return null;
+      try {
+        parsed = SyncTex.fromGzip(data);
+      } catch (err) {
+        this.deps.logger.warn({ err, documentId }, 'unreadable synctex data');
+        return null;
+      }
+      this.synctexCache.set(key, parsed);
+      while (this.synctexCache.size > SYNCTEX_CACHE) {
+        this.synctexCache.delete(this.synctexCache.keys().next().value!);
+      }
+    }
+    return parsed;
+  }
+
+  /** Where a source line is in the latest PDF (empty if unknown). */
+  async syncForward(user: CurrentUser, documentId: number, place: SourcePlace): Promise<PdfBox[]> {
+    return (await this.synctex(user, documentId))?.forward(place) ?? [];
+  }
+
+  /** The source line behind a point of the latest PDF. */
+  async syncInverse(
+    user: CurrentUser,
+    documentId: number,
+    at: { page: number; x: number; y: number },
+  ): Promise<SourcePlace | null> {
+    return (await this.synctex(user, documentId))?.inverse(at.page, at.x, at.y) ?? null;
   }
 
   /** The current PDF, only if it matches the current text and files (for saving a version). */

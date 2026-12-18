@@ -51,6 +51,8 @@ type Props = {
   onSave?: () => void;
   /** Ctrl/Cmd+E and Ctrl/Cmd+Enter. */
   onCompile?: () => void;
+  /** Alt+Enter: show the cursor line in the PDF (SyncTeX). */
+  onSyncToPdf?: () => void;
   /** Offer `\insertimage`, which asks for one of the document's images. */
   onInsertImage?: () => void;
   /** Cursor and scroll position to restore when the editor opens. */
@@ -100,6 +102,7 @@ export function LatexEditor({
   onChange,
   onSave,
   onCompile,
+  onSyncToPdf,
   onInsertImage,
   initialView,
   onViewChange,
@@ -114,6 +117,7 @@ export function LatexEditor({
     onChange,
     onSave,
     onCompile,
+    onSyncToPdf,
     onInsertImage,
     onViewChange,
     files,
@@ -124,6 +128,7 @@ export function LatexEditor({
       onChange,
       onSave,
       onCompile,
+      onSyncToPdf,
       onInsertImage,
       onViewChange,
       files,
@@ -189,6 +194,15 @@ export function LatexEditor({
           preventDefault: true,
           run: () => {
             callbacks.current.onCompile?.();
+            return true;
+          },
+        },
+        {
+          key: 'Alt-Enter',
+          preventDefault: true,
+          run: () => {
+            if (!callbacks.current.onSyncToPdf) return false;
+            callbacks.current.onSyncToPdf();
             return true;
           },
         },
@@ -270,11 +284,11 @@ export function restoreView(view: EditorView, state: DocumentViewState) {
   });
 }
 
-/** Move the cursor to a line and show it (clicking a diagnostic). */
-export function goToLine(view: EditorView, lineNumber: number) {
+/** Move the cursor to a line and show it (clicking a diagnostic); `select` marks the line. */
+export function goToLine(view: EditorView, lineNumber: number, select = false) {
   const line = view.state.doc.line(Math.min(Math.max(1, lineNumber), view.state.doc.lines));
   view.dispatch({
-    selection: { anchor: line.from },
+    selection: select ? { anchor: line.from, head: line.to } : { anchor: line.from },
     effects: EditorView.scrollIntoView(line.from, { y: 'center' }),
   });
   view.focus();

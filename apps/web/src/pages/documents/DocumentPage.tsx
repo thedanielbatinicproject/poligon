@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
-import type { CurrentUser, DocumentDetail, TexEngine } from '@poligon/shared';
+import type { CurrentUser, DocumentDetail, PdfBox, SourcePlace, TexEngine } from '@poligon/shared';
 import { fileTextName } from '@poligon/shared';
 import { api } from '../../lib/api';
 import { formatRelative } from '../../lib/format';
@@ -11,7 +11,7 @@ import { useDocumentViewState, useStoredState } from '../../lib/preferences';
 import { useSession } from '../../lib/session';
 import { useToast } from '../../lib/toast';
 import { DiagnosticsList } from '../../components/DiagnosticsList';
-import { PdfPreview } from '../../components/PdfPreview';
+import { PdfViewer, type PdfHighlight, type PdfPoint } from '../../components/PdfViewer';
 import { StatusBadge } from '../../components/StatusBadge';
 import { MAIN_TEXT, useCollab, useCollabText, type CollabStatus } from '../../editor/collab';
 import { goToLine, LatexEditor, type EditorHandle } from '../../editor/LatexEditor';
@@ -88,7 +88,7 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
   const setOpen = useCallback((f: OpenFile) => setOpenKey(String(f)), [setOpenKey]);
   const textName = openFile?.editable ? fileTextName(openFile.id) : MAIN_TEXT;
   const bound = useCollabText(collab, textName);
-  const pendingLine = useRef<number | null>(null);
+  const pendingLine = useRef<{ line: number; select: boolean } | null>(null);
   const projectText = useCallback(() => {
     if (!collab.doc) return '';
     const texts = (files.data ?? [])
@@ -98,17 +98,70 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
     return texts.join('\n');
   }, [collab.doc, files.data, textName]);
   const jumpTo = useCallback(
-    (line: number, file: string | null) => {
+    (line: number, file: string | null, select = false) => {
       const target = file ? files.data?.find((f) => f.name === file && f.editable) : undefined;
       const targetKey = target ? String(target.id) : 'main';
       if (targetKey === String(open) && editor.current) {
-        goToLine(editor.current.view, line);
+        goToLine(editor.current.view, line, select);
       } else {
-        pendingLine.current = line;
+        pendingLine.current = { line, select };
         setOpenKey(targetKey);
       }
     },
     [files.data, open, setOpenKey],
+  );
+
+  // SyncTeX: from the cursor to the PDF, and from a double-click in the PDF to the source.
+  const [highlight, setHighlight] = useState<PdfHighlight | null>(null);
+  const showInPdf = useCallback(async () => {
+    const view = editor.current?.view;
+    if (!view) return;
+    const line = view.state.doc.lineAt(view.state.selection.main.head).number;
+    const query = new URLSearchParams({ line: String(line) });
+    if (openFile) query.set('file', openFile.name);
+    try {
+      const { boxes } = await api.get<{ boxes: PdfBox[] }>(
+        `/documents/${doc.id}/render/synctex/forward?${query.toString()}`,
+      );
+      if (boxes.length === 0) {
+        toast.show(
+          t(
+            'Ovaj redak nije pronađen u PDF-u. Kompajlirajte pa pokušajte ponovno.',
+            'This line is not in the PDF. Compile and try again.',
+          ),
+        );
+        return;
+      }
+      setPanel('pdf');
+      setHighlight({ boxes, seq: Date.now() });
+    } catch (err) {
+      toast.error(err);
+    }
+  }, [doc.id, openFile, setPanel, t, toast]);
+  const openSource = useCallback(
+    async (at: PdfPoint) => {
+      try {
+        const query = new URLSearchParams({
+          page: String(at.page),
+          x: at.x.toFixed(2),
+          y: at.y.toFixed(2),
+        });
+        const { place } = await api.get<{ place: SourcePlace | null }>(
+          `/documents/${doc.id}/render/synctex/inverse?${query.toString()}`,
+        );
+        if (!place) return;
+        if (place.file && !files.data?.some((f) => f.name === place.file && f.editable)) {
+          toast.show(
+            t(`Izvor: ${place.file}:${place.line}`, `Source: ${place.file}:${place.line}`),
+          );
+          return;
+        }
+        jumpTo(place.line, place.file, true);
+      } catch (err) {
+        toast.error(err);
+      }
+    },
+    [doc.id, files.data, jumpTo, t, toast],
   );
 
   // Permissions can change while the page is open (role changed, document finished).
@@ -310,6 +363,19 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
                   {openFile?.name ?? 'main.tex'}
                 </span>
                 {!openFile && <span className="badge badge--muted">{t('glavna', 'main')}</span>}
+                <span className="grow" />
+                {r?.hasSynctex && (!openFile || openFile.editable) && (
+                  <Button
+                    size="sm"
+                    onClick={() => void showInPdf()}
+                    title={t(
+                      'Pokaži redak s kursorom u PDF-u (Alt+Enter)',
+                      'Show the cursor line in the PDF (Alt+Enter)',
+                    )}
+                  >
+                    {t('U PDF', 'To PDF')} →
+                  </Button>
+                )}
               </div>
               {openFile && !openFile.editable ? (
                 <FilePreview name={openFile.name} url={openFile.url} kind={openFile.kind} />
@@ -326,13 +392,14 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
                   projectText={projectText}
                   onSave={saveNow}
                   onCompile={runCompile}
+                  onSyncToPdf={() => void showInPdf()}
                   onInsertImage={readOnly ? undefined : () => setPickingImage(true)}
                   initialView={openFile ? undefined : viewState.initial}
                   onViewChange={openFile ? undefined : viewState.update}
                   onReady={(h) => {
                     editor.current = h;
                     if (h && pendingLine.current !== null) {
-                      goToLine(h.view, pendingLine.current);
+                      goToLine(h.view, pendingLine.current.line, pendingLine.current.select);
                       pendingLine.current = null;
                     }
                   }}
@@ -401,9 +468,12 @@ function Workspace({ doc, user }: { doc: DocumentDetail; user: CurrentUser }) {
               (pdf.isFetching && !pdf.data ? (
                 <Loading />
               ) : (
-                <PdfPreview
+                <PdfViewer
                   blob={r?.hasPdf ? (pdf.data ?? null) : null}
                   title={t('Pregled PDF-a', 'PDF preview')}
+                  highlight={highlight}
+                  onPointDoubleClick={r?.hasSynctex ? (at) => void openSource(at) : undefined}
+                  downloadName={`${doc.title}.pdf`}
                 />
               ))}
             {panel === 'files' && <FilesPanel doc={doc} />}

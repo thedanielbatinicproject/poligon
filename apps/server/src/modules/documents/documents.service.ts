@@ -478,7 +478,7 @@ export class DocumentsService {
         .from(documentVersions)
         .where(eq(documentVersions.documentId, documentId)),
       this.db
-        .select({ key: documentRenders.pdfStorageKey })
+        .select({ key: documentRenders.pdfStorageKey, synctex: documentRenders.synctexStorageKey })
         .from(documentRenders)
         .where(eq(documentRenders.documentId, documentId)),
     ]);
@@ -487,7 +487,7 @@ export class DocumentsService {
     await this.storage.remove(
       ...fileRows.map((r) => r.key),
       ...versionRows.map((r) => r.key),
-      ...renderRows.map((r) => r.key),
+      ...renderRows.flatMap((r) => [r.key, r.synctex]),
     );
     await this.audit.record({
       userId: user.id,

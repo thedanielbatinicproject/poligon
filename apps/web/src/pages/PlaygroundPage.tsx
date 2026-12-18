@@ -13,7 +13,7 @@ import { useI18n } from '../lib/i18n';
 import { useSession } from '../lib/session';
 import { errorText } from '../lib/toast';
 import { DiagnosticsList } from '../components/DiagnosticsList';
-import { PdfPreview } from '../components/PdfPreview';
+import { PdfViewer } from '../components/PdfViewer';
 import { goToLine, LatexEditor, type EditorHandle } from '../editor/LatexEditor';
 import { Button } from '../ui/Button';
 import { PlayIcon, RefreshIcon } from '../ui/icons';
@@ -200,7 +200,11 @@ export default function PlaygroundPage() {
           />
         </section>
         <section className="split__pane card card--flush">
-          <PdfPreview blob={pdf} title={t('Pregled PDF-a', 'PDF preview')} />
+          <PdfViewer
+            blob={pdf}
+            title={t('Pregled PDF-a', 'PDF preview')}
+            downloadName="playground.pdf"
+          />
         </section>
       </div>
       <DiagnosticsList

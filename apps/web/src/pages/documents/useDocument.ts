@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DocumentAction, DocumentDetail, DocumentRender } from '@poligon/shared';
 import { api, getBlob } from '../../lib/api';
 import { useSocketEvent } from '../../lib/realtime';
@@ -46,6 +46,8 @@ export function usePdf(id: number, renderedAt: string | null | undefined) {
     queryKey: ['documents', 'pdf', id, renderedAt],
     queryFn: () => getBlob(`/documents/${id}/pdf`),
     enabled: !!renderedAt,
+    // The old PDF stays on screen (and keeps its scroll position) while the new one loads.
+    placeholderData: keepPreviousData,
     staleTime: Infinity,
     gcTime: 60_000,
   });

@@ -1,11 +1,14 @@
 import fs from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import type { TexRunner, TexRunOptions } from '../src/render/tex-runner.js';
 import type { AppEvent } from '../src/realtime/events.js';
 import { createDocumentType, createUser, setupTestApp } from './helpers.js';
 
 const PDF = Buffer.from('%PDF-1.5\n% fake\n%%EOF\n');
+const SYNCTEX = readFileSync(path.join(__dirname, 'fixtures/sample.synctex'), 'utf8');
 
 /** Pretends to be TeX: "\fail" in the text fails with a log; anything else makes a PDF. */
 class FakeTex implements TexRunner {
@@ -27,6 +30,10 @@ class FakeTex implements TexRunner {
     }
     await fs.writeFile(path.join(workDir, `${jobName}.pdf`), PDF);
     await fs.writeFile(path.join(workDir, `${jobName}.aux`), `\\relax % ${engine}`);
+    await fs.writeFile(
+      path.join(workDir, `${jobName}.synctex.gz`),
+      gzipSync(SYNCTEX.replaceAll('WORKDIR', workDir)),
+    );
     return { exitCode: 0, timedOut: false, output: '' };
   }
 }
@@ -54,6 +61,45 @@ async function setup() {
     .send({ userId: viewer.user.id, role: 'viewer' });
   return { id, mentor, student, viewer };
 }
+
+describe('SyncTeX', () => {
+  it('maps PDF points and source lines of the latest PDF, for members only', async () => {
+    const s = await setup();
+    const base = `/api/documents/${s.id}/render/synctex`;
+    expect((await s.viewer.agent.get(`${base}/forward?line=4`).expect(200)).body.boxes).toEqual([]);
+    await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({});
+    await t.render.idle();
+    const status = await s.viewer.agent.get(`/api/documents/${s.id}/render`).expect(200);
+    expect(status.body.render.hasSynctex).toBe(true);
+    // The SyncTeX data is not left among the kept auxiliary files.
+    expect(tex.runs[0]!.files).not.toContain('poligon-root.synctex.gz');
+
+    const fwd = await s.viewer.agent.get(`${base}/forward?line=4`).expect(200);
+    expect(fwd.body.boxes[0]).toMatchObject({ page: 1 });
+    const inc = await s.viewer.agent.get(`${base}/forward?file=ch/uvod.tex&line=3`).expect(200);
+    expect(inc.body.boxes).toHaveLength(1);
+    const inv = await s.viewer.agent.get(`${base}/inverse?page=1&x=140&y=190`).expect(200);
+    expect(inv.body.place).toEqual({ file: 'ch/uvod.tex', line: 3 });
+
+    await s.viewer.agent.get(`${base}/inverse?page=0&x=1&y=1`).expect(400);
+    const outsider = await createUser(t, 'student');
+    await outsider.agent.get(`${base}/forward?line=1`).expect(404);
+
+    // A recompile replaces the stored SyncTeX data with the new one.
+    const key1 = (
+      await t.pool.query('select synctex_storage_key from document_renders where document_id=$1', [
+        s.id,
+      ])
+    ).rows[0].synctex_storage_key as string;
+    await s.mentor.agent
+      .put(`/api/documents/${s.id}/content`)
+      .send({ latexContent: 'drugo' })
+      .expect(204);
+    await s.mentor.agent.post(`/api/documents/${s.id}/render`).send({});
+    await t.render.idle();
+    expect(await t.storage.exists(key1)).toBe(false);
+  });
+});
 
 describe('rendering', () => {
   it('compiles in the background, stores the PDF and reports it up to date', async () => {
@@ -230,7 +276,7 @@ describe('rendering', () => {
         n += (await fs.readdir(path.join(t.storageDir, dir))).length;
       return n;
     };
-    expect(await count()).toBe(2);
+    expect(await count()).toBe(3); // PDF, its SyncTeX data and the version PDF;
     await s.mentor.agent.delete(`/api/documents/${s.id}`).expect(204);
     expect(await count()).toBe(0);
   });
