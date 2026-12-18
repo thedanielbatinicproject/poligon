@@ -145,6 +145,12 @@ export function createApp({
   );
 
   const api = express.Router();
+  // API answers are per user (and may carry a session cookie): no proxy or browser may keep
+  // them unless a route says otherwise (files, PDFs).
+  api.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    next();
+  });
   api.use(limits.api);
   api.use(requireSameOrigin(config.publicOrigin));
   api.use(express.json({ limit: '2mb' }));

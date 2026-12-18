@@ -405,20 +405,35 @@ describe('restoring the v2 editor text', () => {
     }
   });
 
-  it('says clearly when LevelDB is locked by another process', async () => {
-    const { mkdtempSync, rmSync } = await import('node:fs');
+  it('reads a LevelDB that another process holds open, without touching it', async () => {
+    const { mkdtempSync, readdirSync, rmSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');
     const { join } = await import('node:path');
+    const Y = await import('yjs');
     const { LeveldbPersistence } = await import('y-leveldb');
     const { openLiveText } = await import('../src/migrate-v2/leveldb.js');
     const dir = mkdtempSync(join(tmpdir(), 'v2-yjs-'));
     const holder = new LeveldbPersistence(dir);
-    await holder.getAllDocNames();
+    const doc = new Y.Doc();
+    doc.getText('latex').insert(0, 'živi tekst');
+    await holder.storeUpdate('7', Y.encodeStateAsUpdate(doc));
+    const filesBefore = readdirSync(dir).sort();
     try {
-      await expect(openLiveText(dir)).rejects.toThrow(/fuser/);
+      const live = await openLiveText(dir);
+      try {
+        expect(await live.liveText(7)).toBe('živi tekst');
+      } finally {
+        await live.close();
+      }
+      expect(readdirSync(dir).sort()).toEqual(filesBefore);
     } finally {
       await holder.destroy();
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('says clearly when the LevelDB directory is missing', async () => {
+    const { openLiveText } = await import('../src/migrate-v2/leveldb.js');
+    await expect(openLiveText('/nonexistent/yjs-data')).rejects.toThrow(/ne postoji/);
   });
 });

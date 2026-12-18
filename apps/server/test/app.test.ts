@@ -12,6 +12,13 @@ describe('API', () => {
     expect(healthResponseSchema.parse(res.body).status).toBe('ok');
   });
 
+  it('API answers may not be cached by proxies or the browser', async () => {
+    for (const path of ['/api/health', '/api/auth/me', '/api/does-not-exist']) {
+      const res = await request(app).get(path);
+      expect(res.headers['cache-control']).toBe('private, no-store');
+    }
+  });
+
   it('the running revision comes from APP_REVISION', () => {
     expect(loadConfig({ NODE_ENV: 'test', APP_REVISION: 'abc123\n' }).revision).toBe('abc123');
   });
