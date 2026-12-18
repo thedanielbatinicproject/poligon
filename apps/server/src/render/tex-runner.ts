@@ -310,15 +310,19 @@ export class LocalTexRunner implements TexRunner {
 const FONT_CACHE_DIR = 'luatex-cache';
 const FONT_NAMES_DIR = `${FONT_CACHE_DIR}/generic/names`;
 /** Bump when the cache's contents change, so a server rebuilds the one it already has. */
-const FONT_CACHE_VERSION = 'v2';
+const FONT_CACHE_VERSION = 'v3';
 
 /** Loads the default fonts (text, bold, italic, small caps, sans, mono, math) once. */
+// Latin Modern has a separate font file per design size, chosen by the type size; headings,
+// footnotes and sub/superscripts use the other sizes, so every size of each style is loaded.
 const FONT_WARMUP_TEX = String.raw`\documentclass{article}
 \usepackage{fontspec}
 \IfFileExists{unicode-math.sty}{\usepackage{unicode-math}}{}
+\newcommand\sample{Ab \textbf{Ab} \textit{Ab} \textbf{\textit{Ab}} \textsc{Ab} \textsl{Ab}
+\textsf{Ab \textbf{Ab} \textit{Ab}} \texttt{Ab \textbf{Ab} \textit{Ab}} $x^2 + \int_0^1 f(x)\,dx$\par}
+\newcommand\at[1]{{\fontsize{#1}{#1}\selectfont\sample}}
 \begin{document}
-Ab \textbf{Ab} \textit{Ab} \textbf{\textit{Ab}} \textsc{Ab} \textsl{Ab}
-\textsf{Ab \textbf{Ab} \textit{Ab}} \texttt{Ab \textbf{Ab}} $x^2 + \int_0^1 f(x)\,dx$
+\at{5}\at{6}\at{7}\at{8}\at{9}\at{10}\at{10.95}\at{12}\at{14.4}\at{17.28}\at{20.74}\at{24.88}
 \end{document}
 `;
 

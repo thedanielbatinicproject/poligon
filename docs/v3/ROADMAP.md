@@ -11,8 +11,8 @@
 |---|---|
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
 | **Faza** | 6: v3 u produkciji; ostaje automatski deploy i čišćenje |
-| **Zadnje napravljeno** | Vraćena v2 ponašanja koja su nedostajala: pamćenje stanja (zadnja stranica, dokument, kursor, skrol, ploča), Ctrl+S / Ctrl+E / Tab, `\insertimage`, izbornik desno, animacije početne; LuaLaTeX u sandboxu; alat za vraćanje teksta iz v2 LevelDB-a |
-| **Sljedeći korak** | Deploy grane `v3` na VPS, usporedba teksta s v2 LevelDB-om (`live-text-cli`), provjera LuaLaTeX-a i editora uživo; zatim 6.3c (`main` = v3, zadana grana), deploy ključ i `DEPLOY_ENABLED`, pa čišćenje (stari socket subdomen, debug logovi, vanjski portovi). Do tad se deploya ručno s grane `v3` |
+| **Zadnje napravljeno** | Brže kompajliranje (pomoćne datoteke u memoriji, cache fontova za LuaLaTeX, fontconfig u sandboxu) i alat za mjerenje na serveru (`bench-cli`) |
+| **Sljedeći korak** | Mjerenje kompajliranja na VPS-u (`bench-cli`) i ubrzanje do < 3 s; zatim 6.3c (`main` = v3, zadana grana), deploy ključ i `DEPLOY_ENABLED`, pa čišćenje (stari socket subdomen, debug logovi, vanjski portovi). Do tad se deploya ručno s grane `v3` |
 | **Blokirano na** | Radnje na VPS-u i u GitHub postavkama (popis: „Na VPS-u” niže) |
 
 ---
@@ -269,3 +269,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-18 | LuaLaTeX je bio spor jer je luaotfload pri svakom kompajliranju gradio bazu fontova iz cijelog TeX Livea: servis je sad gradi jednom (izvan sandboxa, bez korisničkog dokumenta), a svako kompajliranje dobiva svoju kopiju. Nakon prijave bez `?next=` povratak na zadnju stranicu, dokument samo ako mu korisnik još smije pristupiti |
 | 2026-12-18 | Brže kompajliranje: pomoćne datoteke (.aux, .toc, .fdb_latexmk…) čuvaju se u memoriji po dokumentu i pogonu, pa obična izmjena teksta treba jedan TeX prolaz umjesto dva (lokalno 767 → 344 ms); nakon neuspjeha se zaboravljaju |
 | 2026-12-18 | XeLaTeX/LuaLaTeX: sandbox sad vidi sistemski cache fontconfiga (bez njega XeLaTeX pri svakom pokretanju pretražuje sve fontove); cache za LuaLaTeX uz bazu imena sadrži i već pretvorene uobičajene fontove (lokalno 1,3 → 0,65 s) |
+| 2026-12-18 | Alat za mjerenje kompajliranja na serveru (`dist/render/bench-cli.js [id]`): isti sandbox i postavke kao servis, ništa ne mijenja. LuaLaTeX: predgrijavanje fontova pokriva sve veličine Latin Moderna, pa izmjena teksta ne traži drugi prolaz (lokalno 1,6 → 0,8 s) |
