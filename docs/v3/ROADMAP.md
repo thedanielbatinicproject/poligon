@@ -12,7 +12,7 @@
 | **Grana** | `v3` (nastala iz `scalable-branch`) |
 | **Faza** | 6: v3 u produkciji; ostaje automatski deploy i čišćenje |
 | **Zadnje napravljeno** | Brže kompajliranje (pomoćne datoteke u memoriji, cache fontova za LuaLaTeX, fontconfig u sandboxu) i alat za mjerenje na serveru (`bench-cli`) |
-| **Sljedeći korak** | 6.3c (`main` = v3, zadana grana), deploy ključ i `DEPLOY_ENABLED`, pa čišćenje (stari socket subdomen, debug logovi, vanjski portovi). Do tad se deploya ručno s grane `v3`. Odgođeno: drugi prolaz LuaLaTeX-a na VPS-u |
+| **Sljedeći korak** | Vlasnik: stara povijest `main` kao grana `v2-main-final` (commit `8e37b09`), zadana grana `main`, deploy ključ, tajne i `DEPLOY_ENABLED`; zatim čišćenje (stari socket subdomen, debug logovi, vanjski portovi). Odgođeno: drugi prolaz LuaLaTeX-a na VPS-u |
 | **Blokirano na** | Radnje na VPS-u i u GitHub postavkama (popis: „Na VPS-u” niže) |
 
 ---
@@ -158,7 +158,7 @@ Oznake: `[ ]` nije počelo · `[~]` u tijeku · `[x]` gotovo
 - [x] 6.3 Deploy skripta na VPS-u (`deploy/deploy.sh`): svaki deploy u novi `releases/<commit>` direktorij, `pnpm install --frozen-lockfile`, build, migracije baze, prebacivanje `current` symlinka, restart, health check, automatski povratak na prethodnu verziju ako health check padne
 - [x] 6.3a GitHub Actions workflow (`.github/workflows/deploy.yml`, uključuje se varijablom `DEPLOY_ENABLED`; ključ smije samo `deploy <sha>` kroz `deploy/ssh-entry.sh`): na push na `main` CI, zatim deploy (SSH s ograničenim deploy ključem koji smije pokrenuti samo deploy skriptu, ili aaPanel webhook)
 - [x] 6.3b aaPanel/nginx vhost (`deploy/nginx.conf`): jedna domena, proxy na Node port, WebSocket upgrade za `/yjs` i `/socket.io`; poddomena za socket više ne treba
-- [ ] 6.3c `main` grana (naredbe u DEPLOY.md, korak 8; radi vlasnik jer je force push na `main`; zadana grana mora postati `main` da bi se deploy workflow pokretao): trenutno je stara povijest bez zajedničkog pretka sa `scalable-branch`; pri prelasku `main` postaje v3 (staru povijest sačuvati kao tag ili granu)
+- [x] 6.3c `main` grana (naredbe u DEPLOY.md, korak 8; radi vlasnik jer je force push na `main`; zadana grana mora postati `main` da bi se deploy workflow pokretao): trenutno je stara povijest bez zajedničkog pretka sa `scalable-branch`; pri prelasku `main` postaje v3 (staru povijest sačuvati kao tag ili granu)
 - [x] 6.4 (napravljeno 2026-12-18 izravno na poligon.live, bez staginga) (plan u DEPLOY.md, „Prelazak s v2 na v3”) Probni rad na poddomeni (npr. staging), zatim prelazak s v2 na v3 i plan povratka ako nešto pukne
   - Isprobano lokalno: prvi deploy, neuspjeli deploy (automatski povratak i brisanje neuspjele verzije), nepoznat commit, ručni `--rollback`, odbijene naredbe kroz SSH ulaz; health check traži baš novi commit (`revision` u `/api/health`)
 - [x] 6.5 Ažurirati `docs/` (API, arhitektura, deploy): `docs/v3/ARCHITECTURE.md`, `docs/v3/DEPLOY.md`; stari dokumenti označeni kao v2
@@ -272,3 +272,4 @@ bez osjetljivih podataka (npr. "Ubuntu 24.04, Node 22, Postgres 16, nginx, pm2, 
 | 2026-12-18 | Alat za mjerenje kompajliranja na serveru (`dist/render/bench-cli.js [id]`): isti sandbox i postavke kao servis, ništa ne mijenja. LuaLaTeX: predgrijavanje fontova pokriva sve veličine Latin Moderna, pa izmjena teksta ne traži drugi prolaz (lokalno 1,6 → 0,8 s) |
 | 2026-12-18 | Mjerenje na VPS-u: nema steala ni čekanja diska, ali je svaki korak 3–4× sporiji nego lokalno (spor CPU, velik TeX Live). LuaLaTeX sad uči fontove koje dokument treba, a cache ih nema: iz radnog direktorija uzima samo ime fonta, a pretvorbu radi servis izvan sandboxa (najviše 40 fontova po procesu). Alat za mjerenje mjeri i dijelove pokretanja, steal, preambulu i razloge ponovnog prolaza |
 | 2026-12-18 | Mjerenje na VPS-u završeno. Izmjena teksta: pdflatex 2,5 s, XeLaTeX 3,5 s, LuaLaTeX 6,4 s; prvo kompajliranje dokumenta 5–7 s. VPS je 3–4× sporiji od razvojnog okruženja (bez steala i čekanja diska). Otvoreno: LuaLaTeX na VPS-u i dalje radi drugi prolaz jer `lmroman12-regular` ne ulazi u zajednički cache (pretvorba koju radi servis tamo ne uspijeva, lokalno uspijeva); odgođeno |
+| 2026-12-18 | 6.3c: `main` je prepisan granom v3 (prije: `8e37b09`, stara v2 povijest; čuva se kao grana `v2-main-final`, `scalable-branch` ostaje). Tagove i zadanu granu postavlja vlasnik u GitHubu |
