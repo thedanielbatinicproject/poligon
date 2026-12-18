@@ -90,18 +90,14 @@ export function createApp({
   // Trust exactly the configured number of proxies, so req.ip cannot be spoofed via X-Forwarded-For.
   app.set('trust proxy', config.trustProxyHops);
 
-  // A secure session cookie is only sent over HTTPS. Behind a proxy that does not pass
-  // X-Forwarded-Proto, every request looks like plain HTTP: login answers 200 but no cookie is
-  // set, so nobody can stay signed in. Say so once in the log instead of failing silently.
+  // The public site is HTTPS and this process listens only on loopback behind its proxy. Some
+  // proxies (aaPanel's "Proxy" sites) do not send X-Forwarded-Proto; then every request would
+  // look like plain HTTP and the secure session cookie would never be set (login "works" but
+  // nobody stays signed in). A request from loopback without the header is taken as HTTPS.
   if (config.session.secureCookie) {
-    let warned = false;
     app.use((req, _res, next) => {
-      if (!warned && !req.secure && req.path.startsWith('/api/auth/login')) {
-        warned = true;
-        logger.warn(
-          'Login over a connection that is not HTTPS: the session cookie will not be set. ' +
-            'The reverse proxy must send "X-Forwarded-Proto: https" (proxy_set_header X-Forwarded-Proto $scheme;).',
-        );
+      if (!req.headers['x-forwarded-proto'] && isLoopback(req.socket.remoteAddress)) {
+        req.headers['x-forwarded-proto'] = 'https';
       }
       next();
     });
@@ -221,4 +217,8 @@ export function createApp({
     playground: playgroundService,
     documents: documentsService,
   };
+}
+
+function isLoopback(address: string | undefined): boolean {
+  return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
 }
