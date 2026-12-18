@@ -52,7 +52,8 @@ Node 24 (vidi `.nvmrc`) instalira se samo za tog korisnika, u `/srv/poligon/.nod
 i ostali servisi ostaju kakvi jesu. `deploy.sh` i `poligon.service` koriste taj Node.
 
 ```bash
-sudo -iu poligon-app bash -c '
+# heredoc, a ne sudo -i s -c: sudo -i spoji retke u jedan i proširi $ prije pokretanja
+cd /tmp && sudo -u poligon-app -H bash <<'EOF'
 set -e
 case "$(uname -m)" in x86_64) A=x64;; aarch64) A=arm64;; *) echo "nepoznata arhitektura"; exit 1;; esac
 U=https://nodejs.org/dist/latest-v24.x
@@ -62,9 +63,9 @@ curl -fsSL $U/SHASUMS256.txt | grep " $F\$" | sha256sum -c -
 mkdir -p ~/.node && tar -xJf "$F" -C ~/.node --strip-components=1 && rm "$F"
 export PATH="$HOME/.node/bin:$PATH"   # corepack se pokreće s node iz PATH-a
 corepack enable
-echo "export PATH=\$HOME/.node/bin:\$PATH" >> ~/.profile
-~/.node/bin/node --version
-'
+echo 'export PATH="$HOME/.node/bin:$PATH"' >> ~/.profile
+node --version
+EOF
 ```
 
 ### 2. Baza
