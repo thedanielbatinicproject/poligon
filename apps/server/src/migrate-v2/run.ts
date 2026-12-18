@@ -72,7 +72,12 @@ export function renumberVersions<
 
 /** Undo UTF-8 text that was decoded as Latin-1; anything else comes back unchanged. */
 export function repairMojibake(text: string): string {
-  if (!/[\u00c2-\u00f4][\u0080-\u00bf]/.test(text) || /[^\u0000-\u00ff]/.test(text)) return text;
+  if (
+    !/[\u00c2-\u00f4][\u0080-\u00bf]/.test(text) ||
+    [...text].some((c) => c.charCodeAt(0) > 0xff)
+  ) {
+    return text;
+  }
   const decoded = Buffer.from(text, 'latin1').toString('utf8');
   return decoded.includes('\uFFFD') ? text : decoded;
 }
